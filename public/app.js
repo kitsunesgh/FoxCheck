@@ -1024,6 +1024,17 @@ function setupBoardDrawing() {
   const wrap = $('#boardCanvasWrap');
   wrap.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  let dragPiece = null;
+
+  function cleanupDrag() {
+    if (!dragPiece) return;
+    if (dragPiece.ghostEl) dragPiece.ghostEl.remove();
+    if (dragPiece.hoverEl) dragPiece.hoverEl.classList.remove('drag-hover');
+    document.querySelectorAll('.sq.dragging-origin').forEach((el) => el.classList.remove('dragging-origin'));
+    document.body.classList.remove('is-dragging');
+    dragPiece = null;
+  }
+
   wrap.addEventListener('mousedown', (e) => {
     const sqEl = e.target.closest('.sq');
     if (e.button === 0) {
@@ -1032,7 +1043,47 @@ function setupBoardDrawing() {
       }
       if (!sqEl) return;
       const sqName = sqEl.dataset.sq;
-      state.leftDragStartSq = sqName;
+
+      // If clicking a legal target of an already selected piece, play immediately
+      if (state.selectedSquare && state.legalTargets.has(sqName)) {
+        tryPlayUserMove(state.selectedSquare, sqName);
+        return;
+      }
+
+      const fen = getCurrentFen();
+      try {
+        const chess = new Chess(fen);
+        const piece = chess.get(sqName);
+        const legal = chess.moves({ square: sqName, verbose: true });
+        if (!piece || !legal.length) {
+          clearSelection();
+          renderBoard(fen, getActiveLine().moves[state.currentPly - 1] || null);
+          return;
+        }
+
+        const wasSame = state.selectedSquare === sqName;
+        const pieceCode = piece.color === 'w' ? piece.type.toUpperCase() : piece.type.toLowerCase();
+        const rect = sqEl.getBoundingClientRect();
+
+        state.selectedSquare = sqName;
+        state.legalTargets = new Map();
+        for (const m of legal) state.legalTargets.set(m.to, m);
+        renderBoard(fen, getActiveLine().moves[state.currentPly - 1] || null);
+
+        dragPiece = {
+          fromSq: sqName,
+          pieceCode,
+          startX: e.clientX,
+          startY: e.clientY,
+          size: rect.width,
+          wasSame,
+          active: false,
+          ghostEl: null,
+          hoverEl: null
+        };
+      } catch {
+        // ignore
+      }
       return;
     }
     if (e.button === 2 && sqEl) {
@@ -1040,31 +1091,61 @@ function setupBoardDrawing() {
     }
   });
 
+  window.addEventListener('mousemove', (e) => {
+    if (!dragPiece) return;
+    const dist = Math.hypot(e.clientX - dragPiece.startX, e.clientY - dragPiece.startY);
+    if (!dragPiece.active && dist > 4) {
+      dragPiece.active = true;
+      document.body.classList.add('is-dragging');
+      const originEl = document.querySelector(`.sq[data-sq="${dragPiece.fromSq}"]`);
+      if (originEl) originEl.classList.add('dragging-origin');
+
+      const ghost = document.createElement('div');
+      ghost.className = 'drag-ghost';
+      ghost.style.width = `${dragPiece.size}px`;
+      ghost.style.height = `${dragPiece.size}px`;
+      ghost.innerHTML = pieceSvg(dragPiece.pieceCode);
+      document.body.appendChild(ghost);
+      dragPiece.ghostEl = ghost;
+    }
+
+    if (dragPiece.active && dragPiece.ghostEl) {
+      const half = dragPiece.size / 2;
+      dragPiece.ghostEl.style.transform = `translate3d(${(e.clientX - half).toFixed(1)}px, ${(e.clientY - half).toFixed(1)}px, 0) scale(1.14)`;
+
+      const underEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+      if (dragPiece.hoverEl && dragPiece.hoverEl !== underEl) {
+        dragPiece.hoverEl.classList.remove('drag-hover');
+        dragPiece.hoverEl = null;
+      }
+      if (underEl && state.legalTargets.has(underEl.dataset.sq)) {
+        underEl.classList.add('drag-hover');
+        dragPiece.hoverEl = underEl;
+      }
+    }
+  });
+
   window.addEventListener('mouseup', (e) => {
-    if (e.button === 0 && state.leftDragStartSq) {
-      const startSq = state.leftDragStartSq;
-      state.leftDragStartSq = null;
+    if (e.button === 0 && dragPiece) {
+      const { fromSq, active, wasSame } = dragPiece;
       const sqEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
-      if (!sqEl) return;
-      const endSq = sqEl.dataset.sq;
+      const endSq = sqEl?.dataset.sq || null;
+      cleanupDrag();
 
-      if (startSq !== endSq) {
-        // Drag-and-drop move
-        tryPlayUserMove(startSq, endSq);
+      if (active) {
+        if (endSq && endSq !== fromSq && state.legalTargets.has(endSq)) {
+          tryPlayUserMove(fromSq, endSq);
+        } else {
+          renderBoard(getCurrentFen(), getActiveLine().moves[state.currentPly - 1] || null);
+        }
         return;
       }
 
-      // Click-to-select / click-to-move
-      if (state.selectedSquare && state.legalTargets.has(endSq)) {
-        tryPlayUserMove(state.selectedSquare, endSq);
-        return;
-      }
-      if (state.selectedSquare === endSq) {
+      // Click without drag: toggle selection off if same square was already selected
+      if (wasSame) {
         clearSelection();
         renderBoard(getCurrentFen(), getActiveLine().moves[state.currentPly - 1] || null);
-        return;
       }
-      selectPieceSquare(endSq);
       return;
     }
 

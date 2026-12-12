@@ -635,7 +635,37 @@ input:focus, select:focus, textarea:focus {
 }
 
 .sq.interactive {
-  cursor: pointer;
+  cursor: grab;
+}
+
+.sq.dragging-origin .piece-svg {
+  opacity: 0;
+}
+
+.sq.drag-hover {
+  box-shadow: inset 0 0 0 3px rgba(230, 126, 54, 0.9);
+}
+
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
+}
+
+.drag-ghost .piece-svg {
+  width: 88%;
+  height: 88%;
 }
 
 .coord-rank {
