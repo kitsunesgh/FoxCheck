@@ -1,3 +1,5 @@
+import { Chess } from '/vendor/chess.js';
+
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const CLS_META = {
@@ -137,6 +139,11 @@ const state = {
   arrows: [],
   markedSquares: new Set(),
   dragStartSq: null,
+  leftDragStartSq: null,
+  selectedSquare: null,
+  legalTargets: new Map(),
+  branches: [],
+  activeBranchId: null,
   autoAnalyzing: false
 };
 
@@ -314,18 +321,83 @@ function renderGamesList() {
   });
 }
 
+function hydrateMovesFromPgn(game) {
+  if ((game.moves && game.moves.length) || !game.pgn) return game;
+  try {
+    const chess = new Chess();
+    chess.loadPgn(game.pgn);
+    const history = chess.history({ verbose: true });
+    const playerChar = game.player_color === 'white' ? 'w' : 'b';
+    const parsedMoves = history.map((m, idx) => ({
+      ply: idx + 1,
+      moveNumber: Math.floor(idx / 2) + 1,
+      color: m.color === 'w' ? 'white' : 'black',
+      isPlayerMove: m.color === playerChar,
+      san: m.san,
+      lan: m.lan,
+      beforeFen: m.before,
+      afterFen: m.after,
+      bestMove: null,
+      bestMoveSan: null,
+      whiteCpBefore: 0,
+      whiteCpAfter: 0,
+      mateAfter: null,
+      cpLoss: 0,
+      classification: 'good',
+      unscored: true
+    }));
+    return { ...game, moves: parsedMoves };
+  } catch {
+    return game;
+  }
+}
+
+function getActiveBranch() {
+  if (!state.activeBranchId) return null;
+  return state.branches.find((b) => b.id === state.activeBranchId) || null;
+}
+
+function getActiveLine() {
+  const mainMoves = state.selectedGame?.moves || [];
+  const branch = getActiveBranch();
+  if (!branch) {
+    return { moves: mainMoves, isBranch: false, branch: null };
+  }
+  return {
+    moves: [...mainMoves.slice(0, branch.anchorPly), ...branch.moves],
+    isBranch: true,
+    branch
+  };
+}
+
+function getCurrentFen() {
+  const { moves } = getActiveLine();
+  if (state.currentPly > 0 && moves[state.currentPly - 1]) {
+    return moves[state.currentPly - 1].afterFen;
+  }
+  return moves[0]?.beforeFen || START_FEN;
+}
+
+function clearSelection() {
+  state.selectedSquare = null;
+  state.legalTargets = new Map();
+}
+
 async function selectGame(gameId) {
   const data = await api(`/api/games/${encodeURIComponent(gameId)}`);
-  state.selectedGame = data.game;
+  state.selectedGame = hydrateMovesFromPgn(data.game);
   state.flipped = data.game.player_color === 'black';
   state.currentPly = 0;
+  state.branches = [];
+  state.activeBranchId = null;
+  clearSelection();
   clearDrawings();
 
   $('#noGameSelected').classList.add('hidden');
   $('#gameDetailContent').classList.remove('hidden');
 
   renderGamesList();
-  renderGameDetail(data.game, data.reflection);
+  renderGameDetail(state.selectedGame, data.reflection);
 }
 
 function renderGameDetail(game, reflection) {
@@ -343,24 +415,86 @@ function renderGameDetail(game, reflection) {
   $('#moodTag').value = reflection?.mood_tag || '';
   $('#reflectionStatusBadge').textContent = reflection ? 'Kayıtlı' : 'Bekliyor';
 
-  renderMovesTable(game.moves || []);
-  renderEvalGraph(game.moves || []);
+  renderBranchBar();
+  renderMovesTable(getActiveLine().moves);
+  renderEvalGraph(getActiveLine().moves);
   renderCoachBox(game.aiSummary, game);
   setPly(state.currentPly, { silent: true });
 }
 
+function renderBranchBar() {
+  const bar = $('#branchBar');
+  if (!state.branches.length) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  const mainActive = state.activeBranchId === null ? 'active' : '';
+  const branchPills = state.branches
+    .map((b) => {
+      const cls = state.activeBranchId === b.id ? 'active' : '';
+      return `<button type="button" class="branch-pill ${cls}" data-branch-id="${escapeHtml(b.id)}">${escapeHtml(b.name)}</button>`;
+    })
+    .join('');
+
+  bar.innerHTML = `
+    <button type="button" class="branch-pill ${mainActive}" data-branch-id="main">main</button>
+    ${branchPills}
+    ${state.activeBranchId !== null ? '<button type="button" class="branch-return-btn" id="returnMainBtn">Ana Oyuna Dön</button>' : ''}
+  `;
+
+  bar.querySelectorAll('.branch-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.branchId;
+      if (id === 'main') {
+        switchToMain();
+      } else {
+        switchToBranch(id);
+      }
+    });
+  });
+
+  $('#returnMainBtn')?.addEventListener('click', switchToMain);
+}
+
+function switchToMain() {
+  const activeBranch = getActiveBranch();
+  const returnPly = activeBranch ? activeBranch.anchorPly : state.currentPly;
+  state.activeBranchId = null;
+  clearSelection();
+  const { moves } = getActiveLine();
+  renderBranchBar();
+  renderMovesTable(moves);
+  renderEvalGraph(moves);
+  setPly(Math.min(returnPly, moves.length), { silent: true });
+}
+
+function switchToBranch(branchId) {
+  const b = state.branches.find((item) => item.id === branchId);
+  if (!b) return;
+  state.activeBranchId = b.id;
+  clearSelection();
+  const { moves } = getActiveLine();
+  renderBranchBar();
+  renderMovesTable(moves);
+  renderEvalGraph(moves);
+  setPly(moves.length, { silent: true });
+}
+
 function renderFoxAdvisor(move, game) {
   const el = $('#foxAdvisorBody');
-  const moves = game?.moves || [];
+  const { moves, isBranch } = getActiveLine();
 
   if (!moves.length) {
-    el.innerHTML = 'Bu maç henüz analiz edilmedi. <strong>Analiz Et</strong> butonuna basınca pozisyon yorumlarını burada paylaşacağım.';
+    el.innerHTML = 'Tahtadaki taşları oynatarak kendi varyantını test edebilir veya <strong>Analiz Et</strong> ile tüm maçı inceleyebilirsin.';
     return;
   }
 
   if (!move) {
-    const playerMoves = moves.filter((m) => m.isPlayerMove);
-    const worst = [...playerMoves].sort((a, b) => b.cpLoss - a.cpLoss)[0];
+    const scoredPlayerMoves = moves.filter((m) => m.isPlayerMove && !m.unscored);
+    const worst = [...scoredPlayerMoves].sort((a, b) => b.cpLoss - a.cpLoss)[0];
     if (worst && worst.cpLoss >= 70) {
       el.innerHTML = `
         <div>Başlangıç pozisyonundasın. Bu maçta en kritik kırılma <strong>${worst.moveNumber}${worst.color === 'white' ? '.' : '...'} ${escapeHtml(worst.san)}</strong> hamlesindeydi (-${worst.cpLoss} cp).</div>
@@ -370,12 +504,23 @@ function renderFoxAdvisor(move, game) {
       `;
       $('#foxJumpWorstBtn')?.addEventListener('click', () => setPly(worst.ply));
     } else {
-      el.textContent = 'Başlangıç pozisyonundasın. Hamlelere tıklayarak her konum için en iyi alternatifleri görebilirsin.';
+      el.textContent = 'Hamlelere tıklayarak analizleri görebilir veya taşları hareket ettirerek farazi bir dal (branch) açabilirsin.';
     }
     return;
   }
 
+  if (move.evaluating) {
+    el.innerHTML = `<div><code>${escapeHtml(move.san)}</code> hamlesi Stockfish ile hesaplanıyor...</div>`;
+    return;
+  }
+
+  if (move.unscored && !move.isBranchMove) {
+    el.innerHTML = `<div><code>${escapeHtml(move.san)}</code> oynandı. Detaylı puanlama için <strong>Analiz Et</strong> butonuna basabilir veya tahtadan taş oynatabilirsin.</div>`;
+    return;
+  }
+
   const sideText = move.color === 'white' ? 'Beyazlar' : 'Siyahlar';
+  const oppText = move.color === 'white' ? 'Siyahlar' : 'Beyazlar';
   const san = escapeHtml(move.san);
   const bestSan = escapeHtml(move.bestMoveSan || move.bestMove || '');
   const hasBetter = Boolean(move.bestMove && move.bestMove !== move.lan && bestSan);
@@ -397,13 +542,23 @@ function renderFoxAdvisor(move, game) {
     text = `<code>${san}</code> oynamak büyük bir hataydı (-${move.cpLoss} cp)!${hasBetter ? ` <strong>${sideText}</strong> için en iyi hamle <code>${bestSan}</code> olabilirdi.` : ''}`;
   }
 
+  const replySan = escapeHtml(move.replyBestMoveSan || '');
+  const replyLine = replySan
+    ? `<div><strong>${oppText}</strong> için en iyi yanıt: <code>${replySan}</code></div>`
+    : '';
+
+  const actions = [];
+  if (hasBetter) {
+    actions.push(`<button type="button" class="fox-link-btn" id="foxShowBestBtn">${bestSan} Hamlesini Göster</button>`);
+  }
+  if (move.replyBestMove && replySan) {
+    actions.push(`<button type="button" class="fox-link-btn" id="foxPlayReplyBtn">${oppText} İçin ${replySan} Oyna</button>`);
+  }
+
   el.innerHTML = `
-    <div>${text}</div>
-    ${hasBetter ? `
-      <div class="fox-advisor-actions">
-        <button type="button" class="fox-link-btn" id="foxShowBestBtn">${bestSan} Hamlesini Tahtada Göster</button>
-      </div>
-    ` : ''}
+    <div>${isBranch || move.isBranchMove ? '<strong>[Branch]</strong> ' : ''}${text}</div>
+    ${replyLine}
+    ${actions.length ? `<div class="fox-advisor-actions">${actions.join('')}</div>` : ''}
   `;
 
   if (hasBetter) {
@@ -414,6 +569,15 @@ function renderFoxAdvisor(move, game) {
       state.arrows = [{ from, to, color: 'green' }];
       renderArrows();
       el.innerHTML = `<div>Bu konumda <strong>${sideText}</strong> için önerilen hamle: <code>${bestSan}</code> (tahtada yeşil ok ile gösterildi).</div>`;
+    });
+  }
+
+  if (move.replyBestMove && replySan) {
+    $('#foxPlayReplyBtn')?.addEventListener('click', () => {
+      const from = move.replyBestMove.slice(0, 2);
+      const to = move.replyBestMove.slice(2, 4);
+      const promo = move.replyBestMove.length > 4 ? move.replyBestMove[4] : 'q';
+      tryPlayUserMove(from, to, promo);
     });
   }
 }
@@ -441,7 +605,11 @@ function renderMovesTable(moves) {
 }
 
 function renderMoveCell(m) {
-  const meta = CLS_META[m.classification] || CLS_META.good;
+  const meta = m.evaluating
+    ? { icon: '…', cls: 'cls-good' }
+    : m.unscored && !m.isBranchMove
+    ? { icon: '', cls: '' }
+    : (CLS_META[m.classification] || CLS_META.good);
   const active = state.currentPly === m.ply ? 'active' : '';
   return `
     <div class="move-cell ${active}" data-ply="${m.ply}">
@@ -474,11 +642,14 @@ function renderEvalGraph(moves) {
 }
 
 function setPly(ply, { silent = false, keepDrawings = false } = {}) {
-  const moves = state.selectedGame?.moves || [];
+  const { moves } = getActiveLine();
   const nextPly = Math.max(0, Math.min(moves.length, ply));
   const changed = nextPly !== state.currentPly;
   state.currentPly = nextPly;
 
+  if (changed) {
+    clearSelection();
+  }
   if (changed && !keepDrawings) {
     clearDrawings();
   }
@@ -494,12 +665,14 @@ function setPly(ply, { silent = false, keepDrawings = false } = {}) {
   renderArrows();
   $('#moveCounter').textContent = `${state.currentPly} / ${moves.length}`;
 
-  const cp = move ? move.whiteCpAfter : 0;
+  const cp = move ? (move.whiteCpAfter ?? 0) : 0;
   const clamped = Math.max(-900, Math.min(900, cp));
   const pct = 50 + (clamped / 900) * 50;
   $('#evalFill').style.height = `${pct.toFixed(1)}%`;
   $('#evalScore').textContent = move?.mateAfter !== null && move?.mateAfter !== undefined
     ? `M${Math.abs(move.mateAfter)}`
+    : move?.unscored && !move?.isBranchMove
+    ? '—'
     : `${(cp / 100).toFixed(1)}`;
 
   document.querySelectorAll('.move-cell').forEach((c) => {
@@ -534,7 +707,7 @@ function renderBoard(fen, activeMove) {
   const grid = fenToGrid(fen);
   const toSq = activeMove?.lan?.slice(2, 4) || '';
   const fromSq = activeMove?.lan?.slice(0, 2) || '';
-  const meta = activeMove ? CLS_META[activeMove.classification] : null;
+  const meta = activeMove && !activeMove.unscored ? CLS_META[activeMove.classification] : null;
 
   let html = '';
   for (let rIdx = 0; rIdx < 8; rIdx++) {
@@ -548,17 +721,24 @@ function renderBoard(fen, activeMove) {
       const piece = grid[r][c];
       const lastMoveCls = sqName === toSq || sqName === fromSq ? 'last-move' : '';
       const markedCls = state.markedSquares.has(sqName) ? 'user-marked' : '';
+      const selectedCls = state.selectedSquare === sqName ? 'selected-sq' : '';
+      const legalMove = state.legalTargets.get(sqName);
+      const interactiveCls = (piece || legalMove) ? 'interactive' : '';
       const rankCoord = cIdx === 0 ? `<span class="coord-rank">${rankChar}</span>` : '';
       const fileCoord = rIdx === 7 ? `<span class="coord-file">${fileChar}</span>` : '';
+      const legalIndicator = legalMove
+        ? (legalMove.captured || piece ? '<span class="legal-ring"></span>' : '<span class="legal-dot"></span>')
+        : '';
       const badge = sqName === toSq && meta
         ? `<span class="sq-badge ${meta.bg}">${meta.icon}</span>`
         : '';
 
       html += `
-        <div class="sq ${isLight ? 'light' : 'dark'} ${lastMoveCls} ${markedCls}" data-sq="${sqName}">
+        <div class="sq ${isLight ? 'light' : 'dark'} ${lastMoveCls} ${markedCls} ${selectedCls} ${interactiveCls}" data-sq="${sqName}">
           ${rankCoord}
           ${fileCoord}
           ${piece ? pieceSvg(piece) : ''}
+          ${legalIndicator}
           ${badge}
         </div>
       `;
@@ -614,6 +794,176 @@ function clearDrawings() {
   document.querySelectorAll('.sq.user-marked').forEach((el) => el.classList.remove('user-marked'));
 }
 
+function selectPieceSquare(sqName) {
+  const fen = getCurrentFen();
+  try {
+    const chess = new Chess(fen);
+    const legal = chess.moves({ square: sqName, verbose: true });
+    if (!legal.length) {
+      clearSelection();
+      renderBoard(fen, getActiveLine().moves[state.currentPly - 1] || null);
+      return false;
+    }
+    state.selectedSquare = sqName;
+    state.legalTargets = new Map();
+    for (const m of legal) {
+      state.legalTargets.set(m.to, m);
+    }
+    renderBoard(fen, getActiveLine().moves[state.currentPly - 1] || null);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function tryPlayUserMove(fromSq, toSq, promotion = 'q') {
+  const fen = getCurrentFen();
+  let moveObj;
+  let afterFen;
+  try {
+    const chess = new Chess(fen);
+    moveObj = chess.move({ from: fromSq, to: toSq, promotion });
+    if (!moveObj) return false;
+    afterFen = chess.fen();
+  } catch {
+    return false;
+  }
+
+  clearSelection();
+  clearDrawings();
+
+  const mainMoves = state.selectedGame?.moves || [];
+  const activeBranch = getActiveBranch();
+
+  // If on main line and matches next mainline move, just advance
+  if (!activeBranch && mainMoves[state.currentPly] && mainMoves[state.currentPly].lan === moveObj.lan) {
+    setPly(state.currentPly + 1);
+    return true;
+  }
+
+  // If already in a branch and matches next move in that branch, advance
+  if (activeBranch) {
+    const { moves } = getActiveLine();
+    if (moves[state.currentPly] && moves[state.currentPly].lan === moveObj.lan) {
+      setPly(state.currentPly + 1);
+      return true;
+    }
+  }
+
+  // Otherwise create or extend a Git-like variation branch
+  const prevMove = getActiveLine().moves[state.currentPly - 1] || null;
+  const ply = state.currentPly + 1;
+  const moveNumber = Math.floor((ply - 1) / 2) + 1;
+  const newMove = {
+    ply,
+    moveNumber,
+    color: moveObj.color === 'w' ? 'white' : 'black',
+    isPlayerMove: state.selectedGame ? (moveObj.color === (state.selectedGame.player_color === 'white' ? 'w' : 'b')) : true,
+    san: moveObj.san,
+    lan: moveObj.lan,
+    beforeFen: fen,
+    afterFen,
+    bestMove: null,
+    bestMoveSan: null,
+    whiteCpBefore: prevMove?.whiteCpAfter ?? 0,
+    whiteCpAfter: prevMove?.whiteCpAfter ?? 0,
+    mateAfter: null,
+    cpLoss: 0,
+    classification: 'good',
+    isBranchMove: true,
+    evaluating: true
+  };
+
+  let targetBranch = activeBranch;
+  if (!targetBranch) {
+    const branchNum = state.branches.length + 1;
+    const label = `${moveNumber}${moveObj.color === 'w' ? '.' : '...'}${moveObj.san}`;
+    targetBranch = {
+      id: `branch-${Date.now()}-${branchNum}`,
+      name: label,
+      anchorPly: state.currentPly,
+      moves: [newMove]
+    };
+    state.branches.push(targetBranch);
+    state.activeBranchId = targetBranch.id;
+  } else {
+    const branchOffset = state.currentPly - targetBranch.anchorPly;
+    if (branchOffset === targetBranch.moves.length) {
+      targetBranch.moves.push(newMove);
+    } else {
+      const prefix = targetBranch.moves.slice(0, Math.max(0, branchOffset));
+      const branchNum = state.branches.length + 1;
+      const label = `${moveNumber}${moveObj.color === 'w' ? '.' : '...'}${moveObj.san}`;
+      targetBranch = {
+        id: `branch-${Date.now()}-${branchNum}`,
+        name: label,
+        anchorPly: targetBranch.anchorPly,
+        moves: [...prefix, newMove]
+      };
+      state.branches.push(targetBranch);
+      state.activeBranchId = targetBranch.id;
+    }
+  }
+
+  soundPlayer.playForMove(newMove.san);
+  const { moves: updatedMoves } = getActiveLine();
+  state.currentPly = ply;
+  renderBranchBar();
+  renderMovesTable(updatedMoves);
+  renderEvalGraph(updatedMoves);
+  setPly(ply, { silent: true });
+
+  // Evaluate hypothetical branch move with Stockfish on backend
+  try {
+    const prevEval = prevMove && !prevMove.unscored && prevMove.afterEval
+      ? prevMove.afterEval
+      : (prevMove && !prevMove.unscored && prevMove.whiteCpAfter !== undefined
+          ? { whiteCp: prevMove.whiteCpAfter, bestMove: null, pv2WhiteCp: null }
+          : null);
+
+    const evalRes = await api('/api/evaluate', {
+      method: 'POST',
+      body: JSON.stringify({
+        beforeFen: newMove.beforeFen,
+        afterFen: newMove.afterFen,
+        lan: newMove.lan,
+        san: newMove.san,
+        ply: newMove.ply,
+        piece: moveObj.piece,
+        isCapture: Boolean(moveObj.captured),
+        prevEval
+      })
+    });
+
+    Object.assign(newMove, {
+      evaluating: false,
+      classification: evalRes.classification,
+      cpLoss: evalRes.cpLoss,
+      bestMove: evalRes.bestMove,
+      bestMoveSan: evalRes.bestMoveSan,
+      whiteCpBefore: evalRes.whiteCpBefore,
+      whiteCpAfter: evalRes.whiteCpAfter,
+      mateAfter: evalRes.mateAfter,
+      replyBestMove: evalRes.replyBestMove,
+      replyBestMoveSan: evalRes.replyBestMoveSan,
+      replySide: evalRes.replySide,
+      afterEval: evalRes.afterEval
+    });
+
+    const lineNow = getActiveLine().moves;
+    renderMovesTable(lineNow);
+    renderEvalGraph(lineNow);
+    if (getCurrentFen() === newMove.afterFen) {
+      setPly(state.currentPly, { silent: true, keepDrawings: true });
+    }
+  } catch (err) {
+    newMove.evaluating = false;
+    showToast(err.message);
+  }
+
+  return true;
+}
+
 function setupBoardDrawing() {
   const wrap = $('#boardCanvasWrap');
   wrap.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -624,6 +974,9 @@ function setupBoardDrawing() {
       if (state.arrows.length || state.markedSquares.size) {
         clearDrawings();
       }
+      if (!sqEl) return;
+      const sqName = sqEl.dataset.sq;
+      state.leftDragStartSq = sqName;
       return;
     }
     if (e.button === 2 && sqEl) {
@@ -632,6 +985,33 @@ function setupBoardDrawing() {
   });
 
   window.addEventListener('mouseup', (e) => {
+    if (e.button === 0 && state.leftDragStartSq) {
+      const startSq = state.leftDragStartSq;
+      state.leftDragStartSq = null;
+      const sqEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+      if (!sqEl) return;
+      const endSq = sqEl.dataset.sq;
+
+      if (startSq !== endSq) {
+        // Drag-and-drop move
+        tryPlayUserMove(startSq, endSq);
+        return;
+      }
+
+      // Click-to-select / click-to-move
+      if (state.selectedSquare && state.legalTargets.has(endSq)) {
+        tryPlayUserMove(state.selectedSquare, endSq);
+        return;
+      }
+      if (state.selectedSquare === endSq) {
+        clearSelection();
+        renderBoard(getCurrentFen(), getActiveLine().moves[state.currentPly - 1] || null);
+        return;
+      }
+      selectPieceSquare(endSq);
+      return;
+    }
+
     if (e.button !== 2 || !state.dragStartSq) return;
     const startSq = state.dragStartSq;
     state.dragStartSq = null;
@@ -1020,7 +1400,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#btnStart').addEventListener('click', () => setPly(0));
 $('#btnPrev').addEventListener('click', () => setPly(state.currentPly - 1));
 $('#btnNext').addEventListener('click', () => setPly(state.currentPly + 1));
-$('#btnEnd').addEventListener('click', () => setPly((state.selectedGame?.moves || []).length));
+$('#btnEnd').addEventListener('click', () => setPly(getActiveLine().moves.length));
 $('#btnFlip').addEventListener('click', () => {
   state.flipped = !state.flipped;
   if (state.selectedGame) {

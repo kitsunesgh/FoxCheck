@@ -169,6 +169,28 @@ test('HTTP server serves state, variants CRUD, and exports cleanly', async () =>
     assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
     assert.ok(csvText.startsWith('id,date,color'));
+
+    const vendorRes = await fetch(`${baseUrl}/vendor/chess.js`);
+    assert.equal(vendorRes.status, 200);
+
+    const evalRes = await fetch(`${baseUrl}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        beforeFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        afterFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+        lan: 'e2e4',
+        san: 'e4',
+        ply: 1,
+        piece: 'p',
+        depth: 7
+      })
+    });
+    assert.equal(evalRes.status, 200);
+    const evalJson = await evalRes.json();
+    assert.ok(evalJson.classification);
+    assert.ok(evalJson.replyBestMoveSan);
+    assert.equal(evalJson.replySide, 'black');
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

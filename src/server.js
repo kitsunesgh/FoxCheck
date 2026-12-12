@@ -4,13 +4,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, getAllSettings, getSetting, setSetting, logActivity } from './db.js';
 import { syncChessComGames } from './chesscom.js';
-import { analyzeGame, formatStoredAnalysis } from './analyzer.js';
+import { analyzeGame, formatStoredAnalysis, evaluateBranchMove, evaluateSinglePosition } from './analyzer.js';
 import { generateCoaching } from './coach.js';
 import { buildOpeningReport } from './openings.js';
 import { buildDashboardStats, exportGamesCsv } from './analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
+const CHESS_JS_ESM = path.resolve(__dirname, '..', 'node_modules', 'chess.js', 'dist', 'esm', 'chess.js');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -84,6 +85,36 @@ export function createFoxCheckApp({ dbPath } = {}) {
     const pathname = url.pathname;
 
     try {
+      if (req.method === 'GET' && pathname === '/vendor/chess.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        fs.createReadStream(CHESS_JS_ESM).pipe(res);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/evaluate') {
+        const body = await readJsonBody(req);
+        const depth = Math.max(6, Math.min(14, Number(body.depth || getSetting(db, 'analysis_depth', '10')) || 10));
+        if (body.beforeFen && body.afterFen && body.lan) {
+          const result = await evaluateBranchMove({
+            beforeFen: body.beforeFen,
+            afterFen: body.afterFen,
+            lan: body.lan,
+            san: body.san,
+            ply: Number(body.ply || 1),
+            piece: body.piece || 'p',
+            isCapture: Boolean(body.isCapture),
+            prevEval: body.prevEval || null,
+            depth
+          });
+          return sendJson(res, 200, result);
+        }
+        if (body.fen) {
+          const result = await evaluateSinglePosition(body.fen, depth);
+          return sendJson(res, 200, result);
+        }
+        return sendJson(res, 400, { error: 'fen veya beforeFen/afterFen/lan gerekli.' });
+      }
+
       if (req.method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, { ok: true, service: 'FoxCheck' });
       }

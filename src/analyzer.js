@@ -478,6 +478,113 @@ export async function analyzeGame(db, gameId, { depth = 10, force = false } = {}
   return formatStoredAnalysis(updated);
 }
 
+export async function evaluateSinglePosition(fen, depth = 10) {
+  const board = new Chess(fen);
+  const stm = board.turn();
+
+  if (board.isCheckmate()) {
+    const whiteCp = stm === 'w' ? -10000 : 10000;
+    return {
+      sideToMove: stm === 'w' ? 'white' : 'black',
+      whiteCp,
+      pv2WhiteCp: null,
+      mate: 0,
+      bestMove: null,
+      bestMoveSan: null
+    };
+  }
+
+  if (board.isDraw()) {
+    return {
+      sideToMove: stm === 'w' ? 'white' : 'black',
+      whiteCp: 0,
+      pv2WhiteCp: null,
+      mate: null,
+      bestMove: null,
+      bestMoveSan: null
+    };
+  }
+
+  const analyzer = getSharedAnalyzer();
+  const res = await analyzer.evaluateFen(fen, depth);
+  const whiteCp = evalPositionWhiteCp(fen, stm, res);
+  const pv2WhiteCp = res.pv2 ? (stm === 'w' ? res.pv2.cp : -res.pv2.cp) : null;
+  const mate = res.pv1.score?.type === 'mate' ? res.pv1.score.value : null;
+
+  return {
+    sideToMove: stm === 'w' ? 'white' : 'black',
+    whiteCp,
+    pv2WhiteCp,
+    mate,
+    bestMove: res.bestMove,
+    bestMoveSan: uciToSan(fen, res.bestMove)
+  };
+}
+
+export async function evaluateBranchMove({
+  beforeFen,
+  afterFen,
+  lan,
+  san,
+  ply = 1,
+  piece = 'p',
+  isCapture = false,
+  prevEval = null,
+  depth = 10
+}) {
+  const beforeBoard = new Chess(beforeFen);
+  const moverChar = beforeBoard.turn();
+  const moverIsWhite = moverChar === 'w';
+
+  const evalBefore = prevEval && prevEval.whiteCp !== undefined
+    ? prevEval
+    : await evaluateSinglePosition(beforeFen, depth);
+
+  const evalAfter = await evaluateSinglePosition(afterFen, depth);
+
+  const moverCpBefore = moverIsWhite ? evalBefore.whiteCp : -evalBefore.whiteCp;
+  const moverCpAfter = moverIsWhite ? evalAfter.whiteCp : -evalAfter.whiteCp;
+
+  const winProbBefore = cpToWinProb(moverCpBefore);
+  const winProbAfter = cpToWinProb(moverCpAfter);
+  const winLoss = Math.max(0, winProbBefore - winProbAfter);
+  const cpLoss = Math.max(0, Math.min(1000, moverCpBefore - moverCpAfter));
+
+  let secondBestGapWin = 0;
+  if (evalBefore.pv2WhiteCp !== null && evalBefore.pv2WhiteCp !== undefined) {
+    const pv2MoverCp = moverIsWhite ? evalBefore.pv2WhiteCp : -evalBefore.pv2WhiteCp;
+    secondBestGapWin = Math.max(0, winProbBefore - cpToWinProb(pv2MoverCp));
+  }
+
+  const classification = classifyMove({
+    ply,
+    playedLan: lan,
+    bestMove: evalBefore.bestMove,
+    winProbBefore,
+    winLoss,
+    secondBestGapWin,
+    materialBefore: materialBalance(beforeFen, moverChar),
+    materialAfter: materialBalance(afterFen, moverChar),
+    isCapture,
+    piece
+  });
+
+  return {
+    classification,
+    cpLoss: Math.round(cpLoss),
+    winLoss: Number(winLoss.toFixed(1)),
+    bestMove: evalBefore.bestMove,
+    bestMoveSan: evalBefore.bestMoveSan || uciToSan(beforeFen, evalBefore.bestMove),
+    whiteCpBefore: evalBefore.whiteCp,
+    whiteCpAfter: evalAfter.whiteCp,
+    mateAfter: evalAfter.mate,
+    replyBestMove: evalAfter.bestMove,
+    replyBestMoveSan: evalAfter.bestMoveSan,
+    replySide: evalAfter.sideToMove,
+    afterEval: evalAfter
+  };
+}
+
 export function formatStoredAnalysis(game) {
   const moves = game.moves_json
     ? JSON.parse(game.moves_json).map((m) =>
