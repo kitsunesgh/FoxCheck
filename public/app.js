@@ -1,7 +1,4 @@
-const PIECE_UNICODE = {
-  K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
-  k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟'
-};
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const CLS_META = {
   brilliant: { icon: '!!', label: 'Brilliant', cls: 'cls-brilliant', bg: 'bg-brilliant' },
@@ -14,19 +11,138 @@ const CLS_META = {
   blunder: { icon: '??', label: 'Büyük Hata', cls: 'cls-blunder', bg: 'bg-blunder' }
 };
 
-const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+// Clean Staunton SVG piece renderer (zero font dependencies)
+function pieceSvg(code) {
+  const isWhite = code === code.toUpperCase();
+  const type = code.toLowerCase();
+  const fill = isWhite ? '#f8f5ee' : '#24211e';
+  const stroke = isWhite ? '#2a241e' : '#12100e';
+  const detail = isWhite ? '#2a241e' : '#d8d0c3';
+
+  const shapes = {
+    p: `<path d="M22.5 9c-2.2 0-4 1.8-4 4 0 .9.3 1.7.8 2.4-2 1.1-3.3 3.2-3.3 5.6 0 2 .9 3.8 2.4 5-3 1.1-5.9 5.5-5.9 10.5h20c0-5-2.9-9.4-5.9-10.5 1.5-1.2 2.4-3 2.4-5 0-2.4-1.3-4.5-3.3-5.6.5-.7.8-1.5.8-2.4 0-2.2-1.8-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+    r: `<g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round">
+          <path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/>
+          <path d="M34 14l-3 3H14l-3-3"/>
+          <path d="M31 17v12.5H14V17"/>
+          <path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/>
+          <path d="M14 17h17" stroke="${detail}" stroke-width="1.4" fill="none"/>
+        </g>`,
+    n: `<g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/>
+          <path d="M24 18c.4 2.9-5.5 7.4-8 9-3 2-2.8 4.3-5 4-1-.9 1.4-3 0-3-1 0 .2 1.2-1 2-1 0-4 1-4-4 0-2 6-12 6-12s1.9-1.9 2-3.5c-.7-1-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.8-2 2.5-3c1 0 1 3 1 3"/>
+          <circle cx="15" cy="25.5" r="1" fill="${detail}" stroke="none"/>
+        </g>`,
+    b: `<g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 36c3.4-1 10.1.4 13.5-2 3.4 2.4 10.1 1 13.5 2 0 0 1.6.5 3 2-.7 1-1.6 1-3 .5-3.4-1-10.1.5-13.5-1-3.4 1.5-10.1 0-13.5 1-1.4.5-2.3.5-3-.5 1.4-1.5 3-2 3-2z"/>
+          <path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/>
+          <circle cx="22.5" cy="8" r="2.2"/>
+          <path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5" stroke="${detail}" stroke-width="1.6" fill="none"/>
+        </g>`,
+    q: `<g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round">
+          <circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/>
+          <path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/>
+          <path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/>
+          <path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" stroke="${detail}" stroke-width="1.5" fill="none"/>
+        </g>`,
+    k: `<g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22.5 11.6V6M20 8h5" stroke="${stroke}" stroke-width="2.2"/>
+          <path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/>
+          <path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/>
+          <path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0" stroke="${detail}" stroke-width="1.5" fill="none"/>
+        </g>`
+  };
+
+  return `<svg class="piece-svg" viewBox="0 0 45 45">${shapes[type] || ''}</svg>`;
+}
+
+// Chess.com-style Web Audio Synthesizer (zero external audio files)
+class ChessSoundPlayer {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+
+  _ensureCtx() {
+    if (!this.enabled) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  _tone({ freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.22, delay = 0 }) {
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.01);
+  }
+
+  playForMove(san) {
+    if (!san || !this.enabled) return;
+    if (san.includes('#')) {
+      this._tone({ freqStart: 360, freqEnd: 180, duration: 0.14, type: 'triangle', gainPeak: 0.22 });
+      this._tone({ freqStart: 540, freqEnd: 440, duration: 0.26, type: 'sine', gainPeak: 0.16, delay: 0.06 });
+      return;
+    }
+    if (san.includes('+')) {
+      this._tone({ freqStart: 220, freqEnd: 95, duration: 0.08, type: 'triangle', gainPeak: 0.22 });
+      this._tone({ freqStart: 680, freqEnd: 520, duration: 0.13, type: 'sine', gainPeak: 0.14, delay: 0.015 });
+      return;
+    }
+    if (san.includes('=')) {
+      this._tone({ freqStart: 420, freqEnd: 780, duration: 0.14, type: 'sine', gainPeak: 0.18 });
+      return;
+    }
+    if (san.includes('O-O')) {
+      this._tone({ freqStart: 210, freqEnd: 95, duration: 0.065, type: 'triangle', gainPeak: 0.2 });
+      this._tone({ freqStart: 185, freqEnd: 85, duration: 0.065, type: 'triangle', gainPeak: 0.18, delay: 0.075 });
+      return;
+    }
+    if (san.includes('x')) {
+      this._tone({ freqStart: 280, freqEnd: 72, duration: 0.095, type: 'sawtooth', gainPeak: 0.18 });
+      this._tone({ freqStart: 160, freqEnd: 60, duration: 0.08, type: 'triangle', gainPeak: 0.24 });
+      return;
+    }
+    // Standard wooden piece move tap
+    this._tone({ freqStart: 205, freqEnd: 82, duration: 0.065, type: 'triangle', gainPeak: 0.24 });
+  }
+}
+
+const soundPlayer = new ChessSoundPlayer();
 
 const state = {
   games: [],
   selectedGame: null,
   currentPly: 0,
   flipped: false,
-  settings: null
+  settings: null,
+  arrows: [],
+  markedSquares: new Set(),
+  dragStartSq: null,
+  autoAnalyzing: false
 };
 
 const $ = (sel) => document.querySelector(sel);
 
-function showToast(msg, duration = 3400) {
+function showToast(msg, duration = 3200) {
   const el = $('#toast');
   el.textContent = msg;
   el.classList.remove('hidden');
@@ -66,6 +182,15 @@ function setupTabs() {
       if (target === 'tracking') loadState();
     });
   });
+
+  document.querySelectorAll('.subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.subtab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.subtab-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $(`#subtab-${btn.dataset.subtab}`).classList.add('active');
+    });
+  });
 }
 
 async function loadState() {
@@ -76,7 +201,9 @@ async function loadState() {
     $('#usernameInput').value = data.settings.chess_username;
   }
 
-  $('#settingDepth').value = data.settings.analysis_depth || 10;
+  const depth = data.settings.analysis_depth || 10;
+  $('#settingDepth').value = depth;
+  $('#settingDepthValue').textContent = depth;
   $('#settingAiProvider').value = data.settings.ai_provider || 'none';
   $('#settingOllamaUrl').value = data.settings.ollama_url || 'http://localhost:11434';
   $('#settingOllamaModel').value = data.settings.ollama_model || 'qwen2.5:7b';
@@ -87,7 +214,7 @@ async function loadState() {
   $('#kpiChessComElo').textContent = ov.latestChessComRating ?? '—';
   $('#kpiEstimatedElo').textContent = ov.estimatedElo ?? '—';
   $('#kpiPhaseBreakdown').textContent =
-    `Açılış: ${ov.phaseElo.opening ?? '—'} · Orta: ${ov.phaseElo.middlegame ?? '—'} · Son: ${ov.phaseElo.endgame ?? '—'}`;
+    `Açılış ${ov.phaseElo.opening ?? '—'} · Orta ${ov.phaseElo.middlegame ?? '—'} · Son ${ov.phaseElo.endgame ?? '—'}`;
   $('#kpiAccuracy').textContent = ov.avgAccuracy !== null ? `%${ov.avgAccuracy}` : '—';
   $('#kpiAcpl').textContent = `ACPL: ${ov.avgAcpl ?? '—'}`;
   $('#kpiCounts').textContent = `${ov.totalGames} / ${ov.reflectionCount}`;
@@ -96,49 +223,86 @@ async function loadState() {
   renderTrackingCharts(data.dashboard);
 }
 
-async function loadGames() {
+async function loadGames({ autoSelectFirst = false } = {}) {
   const filter = $('#gameFilter').value;
   const data = await api(`/api/games?filter=${encodeURIComponent(filter)}&limit=80`);
   state.games = data.games;
   renderGamesList();
+
+  if (autoSelectFirst && !state.selectedGame && state.games.length) {
+    await selectGame(state.games[0].id);
+  }
+}
+
+async function autoAnalyzeRecentGames(maxCount = 10) {
+  if (state.autoAnalyzing) return;
+  const recentTen = state.games.slice(0, maxCount);
+  const targets = recentTen.filter((g) => !g.analyzed);
+  if (!targets.length) return;
+
+  state.autoAnalyzing = true;
+  const statusEl = $('#autoAnalyzeStatus');
+  const textEl = $('#autoAnalyzeText');
+  statusEl.classList.remove('hidden');
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
+      textEl.textContent = `Elo tahmini: ${i + 1} / ${targets.length} (${target.opponent_username})`;
+      try {
+        await api(`/api/games/${encodeURIComponent(target.id)}/analyze`, {
+          method: 'POST',
+          body: JSON.stringify({ depth: 9, force: false })
+        });
+        await Promise.all([loadState(), loadGames()]);
+        if (state.selectedGame && state.selectedGame.id === target.id) {
+          await selectGame(target.id);
+        }
+      } catch {
+        // Skip failed game quietly and continue queue
+      }
+    }
+    showToast(`Son ${targets.length} maç analiz edildi, tahmini Elo güncellendi.`);
+  } finally {
+    state.autoAnalyzing = false;
+    statusEl.classList.add('hidden');
+  }
 }
 
 function renderGamesList() {
   const listEl = $('#gamesList');
   if (!state.games.length) {
-    listEl.innerHTML = '<div class="empty-state">Gösterilecek maç yok. Yukarıdan Chess.com hesabını bağlayıp maç çekebilirsin.</div>';
+    listEl.innerHTML = '<div class="empty-state">Chess.com kullanıcı adını girip maçlarını çekebilirsin.</div>';
     return;
   }
 
   listEl.innerHTML = state.games
     .map((g) => {
       const selected = state.selectedGame && state.selectedGame.id === g.id ? 'selected' : '';
-      const resPill =
-        g.result === 'win'
-          ? '<span class="pill pill-win">Galibiyet</span>'
-          : g.result === 'draw'
-          ? '<span class="pill pill-draw">Berabere</span>'
-          : '<span class="pill pill-loss">Mağlubiyet</span>';
       const dateStr = new Date((g.end_time || 0) * 1000).toLocaleDateString('tr-TR');
-      const colorIcon = g.player_color === 'white' ? '⬜' : '⬛';
       const analyzedBadge = g.analyzed
-        ? `<span class="pill pill-win">%${g.player_accuracy} · ~${g.estimated_elo}</span>`
-        : '<span class="pill pill-draw">Analiz bekliyor</span>';
-      const reflBadge = g.hasReflection ? '📝' : '<span class="pill pill-warn">Not yok</span>';
+        ? `<span class="pill pill-win">%${g.player_accuracy} · ${g.estimated_elo}</span>`
+        : '<span class="pill pill-draw">Bekliyor</span>';
+      const reflTag = g.hasReflection
+        ? '<span class="pill pill-win">Notlu</span>'
+        : '<span class="pill pill-warn">Not yok</span>';
 
       return `
         <div class="game-item ${selected}" data-id="${escapeHtml(g.id)}">
           <div class="game-item-top">
-            <span>${colorIcon} vs ${escapeHtml(g.opponent_username)} (${g.opponent_rating || '?'})</span>
-            ${resPill}
+            <span class="player-opp">
+              <span class="color-dot ${g.player_color}"></span>
+              <span>${escapeHtml(g.opponent_username)} (${g.opponent_rating || '?'})</span>
+            </span>
+            <span class="res-dot ${g.result}" title="${g.result}"></span>
           </div>
           <div class="game-item-sub">
-            <span>${escapeHtml(g.opening_name || 'Açılış')}</span>
+            <span class="opening-ellipsis">${escapeHtml(g.opening_name || 'Açılış')}</span>
             <span>${dateStr}</span>
           </div>
           <div class="game-item-sub">
-            <span>${analyzedBadge}</span>
-            <span>${reflBadge}</span>
+            ${analyzedBadge}
+            ${reflTag}
           </div>
         </div>
       `;
@@ -154,7 +318,8 @@ async function selectGame(gameId) {
   const data = await api(`/api/games/${encodeURIComponent(gameId)}`);
   state.selectedGame = data.game;
   state.flipped = data.game.player_color === 'black';
-  state.currentPly = data.game.moves?.length ? 0 : 0;
+  state.currentPly = 0;
+  clearDrawings();
 
   $('#noGameSelected').classList.add('hidden');
   $('#gameDetailContent').classList.remove('hidden');
@@ -165,28 +330,34 @@ async function selectGame(gameId) {
 
 function renderGameDetail(game, reflection) {
   const resText = game.result === 'win' ? 'Galibiyet' : game.result === 'draw' ? 'Berabere' : 'Mağlubiyet';
-  $('#detailTitle').textContent = `${game.player_color === 'white' ? 'Beyaz' : 'Siyah'} vs ${game.opponent_username} (${game.opponent_rating || '?'}) — ${resText}`;
-  $('#detailMeta').textContent = `${game.opening_name} (${game.eco || 'ECO?'}) · ${game.time_class} · ${game.move_count} hamle`;
+  $('#detailTitle').textContent = `${game.opponent_username} (${game.opponent_rating || '?'}) · ${resText}`;
+  $('#detailMeta').textContent = `${game.opening_name} (${game.eco || 'ECO?'}) · ${game.time_class}`;
+
+  const whiteLabel = `${game.white_username || 'Beyaz'} (${game.white_rating || '?'})`;
+  const blackLabel = `${game.black_username || 'Siyah'} (${game.black_rating || '?'})`;
+  $('#topPlayerTag').textContent = state.flipped ? whiteLabel : blackLabel;
+  $('#bottomPlayerTag').textContent = state.flipped ? blackLabel : whiteLabel;
 
   $('#perceivedMistake').value = reflection?.perceived_mistake || '';
   $('#missedThings').value = reflection?.missed_things || '';
   $('#moodTag').value = reflection?.mood_tag || '';
-  $('#reflectionStatusBadge').textContent = reflection ? 'Not Kayıtlı' : 'Not Bekliyor';
+  $('#reflectionStatusBadge').textContent = reflection ? 'Kayıtlı' : 'Bekliyor';
 
   renderMoveBadges(game.counts);
   renderMovesTable(game.moves || []);
   renderEvalGraph(game.moves || []);
   renderCoachBox(game.aiSummary, game);
-  setPly(state.currentPly);
+  setPly(state.currentPly, { silent: true });
 }
 
 function renderMoveBadges(counts) {
   const el = $('#moveBadges');
   if (!counts) {
-    el.innerHTML = '<span class="muted">Hamle etiketleri için Stockfish analizi çalıştır.</span>';
+    el.innerHTML = '<span class="muted">Hamle etiketleri analiz sonrası görünür.</span>';
     return;
   }
   el.innerHTML = Object.entries(CLS_META)
+    .filter(([key]) => (counts[key] || 0) > 0 || ['brilliant', 'best', 'inaccuracy', 'mistake', 'blunder'].includes(key))
     .map(([key, meta]) => {
       const count = counts[key] || 0;
       return `<span class="class-chip"><span class="${meta.cls}">${meta.icon}</span> ${meta.label}: <strong>${count}</strong></span>`;
@@ -197,7 +368,7 @@ function renderMoveBadges(counts) {
 function renderMovesTable(moves) {
   const el = $('#movesTable');
   if (!moves.length) {
-    el.innerHTML = '<div class="muted" style="grid-column: 1 / -1;">Henüz analiz edilmedi.</div>';
+    el.innerHTML = '<div class="muted" style="grid-column: 1 / -1;">Analiz için "Analiz Et" butonuna basabilirsin.</div>';
     return;
   }
 
@@ -234,7 +405,7 @@ function renderEvalGraph(moves) {
     return;
   }
   const width = 400;
-  const height = 70;
+  const height = 68;
   const mid = height / 2;
   const points = moves.map((m, idx) => {
     const x = (idx / Math.max(1, moves.length - 1)) * width;
@@ -244,18 +415,26 @@ function renderEvalGraph(moves) {
   });
 
   svg.innerHTML = `
-    <line x1="0" y1="${mid}" x2="${width}" y2="${mid}" stroke="#2c3540" stroke-width="1" />
-    <polyline fill="none" stroke="#f0883e" stroke-width="2" points="${points.join(' ')}" />
+    <line x1="0" y1="${mid}" x2="${width}" y2="${mid}" stroke="#35302a" stroke-width="1" />
+    <polyline fill="none" stroke="#e67e36" stroke-width="2" points="${points.join(' ')}" />
   `;
 }
 
-function setPly(ply) {
+function setPly(ply, { silent = false } = {}) {
   const moves = state.selectedGame?.moves || [];
-  state.currentPly = Math.max(0, Math.min(moves.length, ply));
+  const nextPly = Math.max(0, Math.min(moves.length, ply));
+  const changed = nextPly !== state.currentPly;
+  state.currentPly = nextPly;
+
   const move = state.currentPly > 0 ? moves[state.currentPly - 1] : null;
   const fen = move ? move.afterFen : (moves[0]?.beforeFen || START_FEN);
 
+  if (changed && !silent && move) {
+    soundPlayer.playForMove(move.san);
+  }
+
   renderBoard(fen, move);
+  renderArrows();
   $('#moveCounter').textContent = `${state.currentPly} / ${moves.length}`;
 
   const cp = move ? move.whiteCpAfter : 0;
@@ -267,7 +446,9 @@ function setPly(ply) {
     : `${(cp / 100).toFixed(1)}`;
 
   document.querySelectorAll('.move-cell').forEach((c) => {
-    c.classList.toggle('active', Number(c.dataset.ply) === state.currentPly);
+    const isActive = Number(c.dataset.ply) === state.currentPly;
+    c.classList.toggle('active', isActive);
+    if (isActive) c.scrollIntoView({ block: 'nearest' });
   });
 
   const infoEl = $('#selectedMoveInfo');
@@ -279,7 +460,7 @@ function setPly(ply) {
       <strong>${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${escapeHtml(move.san)}</strong>
       · <span class="${meta.cls}">${meta.icon} ${meta.label}</span>
       · Kayıp: ${move.cpLoss} cp
-      ${move.bestMove ? `· Motor önerisi: <code>${escapeHtml(move.bestMove)}</code>` : ''}
+      ${move.bestMove ? `· Öneri: <code>${escapeHtml(move.bestMove)}</code>` : ''}
     `;
   }
 }
@@ -314,26 +495,133 @@ function renderBoard(fen, activeMove) {
     const r = state.flipped ? 7 - rIdx : rIdx;
     for (let cIdx = 0; cIdx < 8; cIdx++) {
       const c = state.flipped ? 7 - cIdx : cIdx;
-      const sqName = `${'abcdefgh'[c]}${8 - r}`;
+      const fileChar = 'abcdefgh'[c];
+      const rankChar = String(8 - r);
+      const sqName = `${fileChar}${rankChar}`;
       const isLight = (r + c) % 2 === 0;
       const piece = grid[r][c];
-      const highlight = sqName === toSq || sqName === fromSq ? 'highlight' : '';
+      const lastMoveCls = sqName === toSq || sqName === fromSq ? 'last-move' : '';
+      const markedCls = state.markedSquares.has(sqName) ? 'user-marked' : '';
+      const rankCoord = cIdx === 0 ? `<span class="coord-rank">${rankChar}</span>` : '';
+      const fileCoord = rIdx === 7 ? `<span class="coord-file">${fileChar}</span>` : '';
       const badge = sqName === toSq && meta
         ? `<span class="sq-badge ${meta.bg}">${meta.icon}</span>`
         : '';
 
-      html += `<div class="sq ${isLight ? 'light' : 'dark'} ${highlight}">${piece ? PIECE_UNICODE[piece] : ''}${badge}</div>`;
+      html += `
+        <div class="sq ${isLight ? 'light' : 'dark'} ${lastMoveCls} ${markedCls}" data-sq="${sqName}">
+          ${rankCoord}
+          ${fileCoord}
+          ${piece ? pieceSvg(piece) : ''}
+          ${badge}
+        </div>
+      `;
     }
   }
   boardEl.innerHTML = html;
+}
+
+// Right-click Arrow Drawing & Square Marking
+function squareCenter(sqName) {
+  const fileIdx = 'abcdefgh'.indexOf(sqName[0]);
+  const rankIdx = 8 - Number(sqName[1]);
+  const visCol = state.flipped ? 7 - fileIdx : fileIdx;
+  const visRow = state.flipped ? 7 - rankIdx : rankIdx;
+  return {
+    x: visCol * 100 + 50,
+    y: visRow * 100 + 50
+  };
+}
+
+function renderArrows() {
+  const svg = $('#arrowOverlay');
+  const defs = svg.querySelector('defs').outerHTML;
+  const colorMap = {
+    amber: { stroke: 'rgba(235, 149, 50, 0.86)', marker: 'url(#arrowHeadAmber)' },
+    green: { stroke: 'rgba(96, 178, 92, 0.86)', marker: 'url(#arrowHeadGreen)' },
+    red: { stroke: 'rgba(224, 82, 82, 0.86)', marker: 'url(#arrowHeadRed)' }
+  };
+
+  const lines = state.arrows.map((a) => {
+    const p1 = squareCenter(a.from);
+    const p2 = squareCenter(a.to);
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const x1 = p1.x + ux * 16;
+    const y1 = p1.y + uy * 16;
+    const x2 = p2.x - ux * 22;
+    const y2 = p2.y - uy * 22;
+    const style = colorMap[a.color] || colorMap.amber;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${style.stroke}" stroke-width="14" stroke-linecap="round" marker-end="${style.marker}" />`;
+  });
+
+  svg.innerHTML = defs + lines.join('');
+}
+
+function clearDrawings() {
+  state.arrows = [];
+  state.markedSquares.clear();
+  renderArrows();
+  document.querySelectorAll('.sq.user-marked').forEach((el) => el.classList.remove('user-marked'));
+}
+
+function setupBoardDrawing() {
+  const wrap = $('#boardCanvasWrap');
+  wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  wrap.addEventListener('mousedown', (e) => {
+    const sqEl = e.target.closest('.sq');
+    if (e.button === 0) {
+      if (state.arrows.length || state.markedSquares.size) {
+        clearDrawings();
+      }
+      return;
+    }
+    if (e.button === 2 && sqEl) {
+      state.dragStartSq = sqEl.dataset.sq;
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button !== 2 || !state.dragStartSq) return;
+    const startSq = state.dragStartSq;
+    state.dragStartSq = null;
+
+    const sqEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+    if (!sqEl) return;
+    const endSq = sqEl.dataset.sq;
+
+    if (startSq === endSq) {
+      if (state.markedSquares.has(endSq)) {
+        state.markedSquares.delete(endSq);
+        sqEl.classList.remove('user-marked');
+      } else {
+        state.markedSquares.add(endSq);
+        sqEl.classList.add('user-marked');
+      }
+      return;
+    }
+
+    const color = e.shiftKey ? 'green' : (e.ctrlKey || e.altKey) ? 'red' : 'amber';
+    const existingIdx = state.arrows.findIndex((a) => a.from === startSq && a.to === endSq);
+    if (existingIdx >= 0) {
+      state.arrows.splice(existingIdx, 1);
+    } else {
+      state.arrows.push({ from: startSq, to: endSq, color });
+    }
+    renderArrows();
+  });
 }
 
 function renderCoachBox(aiSummary, game) {
   const box = $('#coachOutput');
   const badge = $('#coachProviderBadge');
   if (!aiSummary) {
-    badge.textContent = 'Henüz üretilmedi';
-    box.innerHTML = '<p class="muted">Stockfish analizinden sonra özet ve açılış önerisi burada görünür.</p>';
+    badge.textContent = 'Bekliyor';
+    box.innerHTML = '<p class="muted">Maç analiz edildikten sonra aşama bazlı Elo ve kritik hamle özeti burada yer alır.</p>';
     return;
   }
 
@@ -431,7 +719,7 @@ function renderSavedVariants(variants) {
       (v) => `
       <div class="var-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h4>${v.mastered ? '✅ ' : ''}${escapeHtml(v.opening_name)}</h4>
+          <h4>${v.mastered ? '[Öğrenildi] ' : ''}${escapeHtml(v.opening_name)}</h4>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-sm toggle-var" data-id="${v.id}" data-mastered="${v.mastered ? 0 : 1}">
               ${v.mastered ? 'Öğrenildi' : 'Çalışılıyor'}
@@ -465,11 +753,10 @@ function renderSavedVariants(variants) {
 }
 
 function renderTrackingCharts(dashboard) {
-  // Elo chart
   const svg = $('#eloChart');
   const timeline = dashboard.eloTimeline || [];
   if (timeline.length < 2) {
-    svg.innerHTML = '<text x="20" y="110" fill="#93a1b1" font-size="14">Elo grafiği için en az 2 analiz edilmiş maç gerekli.</text>';
+    svg.innerHTML = '<text x="20" y="110" fill="#9e9589" font-size="14">Elo grafiği için en az 2 analiz edilmiş maç gerekli.</text>';
   } else {
     const ratings = timeline.flatMap((t) => [t.chesscomRating, t.estimatedElo]).filter((v) => v != null);
     const minElo = Math.min(...ratings) - 40;
@@ -486,15 +773,14 @@ function renderTrackingCharts(dashboard) {
     const estPts = timeline.map((t, i) => toPt(i, t.estimatedElo || minElo)).join(' ');
 
     svg.innerHTML = `
-      <polyline fill="none" stroke="#58a6ff" stroke-width="2" points="${chessPts}" />
-      <polyline fill="none" stroke="#f0883e" stroke-width="2.5" points="${estPts}" />
-      <text x="30" y="18" fill="#58a6ff" font-size="12">— Chess.com Puanı</text>
-      <text x="180" y="18" fill="#f0883e" font-size="12">— FoxCheck Tahmini Elo</text>
-      <text x="30" y="210" fill="#93a1b1" font-size="11">Alt: ${minElo} · Üst: ${maxElo}</text>
+      <polyline fill="none" stroke="#6aa4e8" stroke-width="2" points="${chessPts}" />
+      <polyline fill="none" stroke="#e67e36" stroke-width="2.5" points="${estPts}" />
+      <text x="30" y="18" fill="#6aa4e8" font-size="12">— Chess.com Puanı</text>
+      <text x="180" y="18" fill="#e67e36" font-size="12">— FoxCheck Tahmini Elo</text>
+      <text x="30" y="210" fill="#9e9589" font-size="11">Alt: ${minElo} · Üst: ${maxElo}</text>
     `;
   }
 
-  // Hourly grid
   const best = dashboard.insights?.bestHour;
   const worst = dashboard.insights?.worstHour;
   $('#hourlyInsightText').textContent = best && worst
@@ -506,9 +792,9 @@ function renderTrackingCharts(dashboard) {
       const bg = h.games === 0
         ? ''
         : h.winRate >= 55
-        ? 'border-color: rgba(63,185,80,0.6);'
+        ? 'border-color: rgba(91,179,104,0.6);'
         : h.winRate <= 40
-        ? 'border-color: rgba(248,81,73,0.6);'
+        ? 'border-color: rgba(224,93,82,0.6);'
         : '';
       return `
         <div class="hour-cell" style="${bg}">
@@ -520,7 +806,6 @@ function renderTrackingCharts(dashboard) {
     })
     .join('');
 
-  // Mood stats
   const moodEl = $('#moodStatsBox');
   moodEl.innerHTML = (dashboard.moodStats || []).length
     ? dashboard.moodStats
@@ -528,7 +813,6 @@ function renderTrackingCharts(dashboard) {
         .join('')
     : '<span class="muted">Maç sonu notlarında ruh hali seçtikçe burada performans korelasyonu oluşur.</span>';
 
-  // Activity log
   $('#activityLogList').innerHTML = (dashboard.recentLogs || [])
     .map((l) => {
       const t = new Date(l.created_at).toLocaleString('tr-TR');
@@ -543,8 +827,9 @@ function toggleProviderFields() {
   $('#ollamaFields').classList.toggle('hidden', val !== 'ollama');
 }
 
-// Event Listeners
+// Init & Event Listeners
 setupTabs();
+setupBoardDrawing();
 
 $('#syncForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -559,22 +844,23 @@ $('#syncForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({ username, monthsBack: Number($('#monthsSelect').value), maxGames: 60 })
     });
     showToast(`${res.username}: ${res.totalFetched} maç tarandı, ${res.newlyInserted} yeni maç eklendi.`);
-    await Promise.all([loadState(), loadGames()]);
+    await Promise.all([loadState(), loadGames({ autoSelectFirst: true })]);
+    autoAnalyzeRecentGames(10);
   } catch (err) {
     showToast(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Hesabı Bağla / Çek';
+    btn.textContent = 'Maçları Çek';
   }
 });
 
-$('#gameFilter').addEventListener('change', loadGames);
+$('#gameFilter').addEventListener('change', () => loadGames());
 
 $('#analyzeBtn').addEventListener('click', async () => {
   if (!state.selectedGame) return;
   const btn = $('#analyzeBtn');
   btn.disabled = true;
-  btn.textContent = 'Stockfish Analiz Ediyor...';
+  btn.textContent = 'Analiz...';
   try {
     const data = await api(`/api/games/${encodeURIComponent(state.selectedGame.id)}/analyze`, {
       method: 'POST',
@@ -583,12 +869,12 @@ $('#analyzeBtn').addEventListener('click', async () => {
     state.selectedGame = data.game;
     renderGameDetail(data.game, data.reflection);
     await Promise.all([loadState(), loadGames()]);
-    showToast(`Analiz tamamlandı! Tahmini Elo: ${data.game.estimated_elo}`);
+    showToast(`Analiz tamamlandı. Tahmini Elo: ${data.game.estimated_elo}`);
   } catch (err) {
     showToast(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Stockfish ile Analiz Et';
+    btn.textContent = 'Analiz Et';
   }
 });
 
@@ -596,7 +882,7 @@ $('#aiCoachBtn').addEventListener('click', async () => {
   if (!state.selectedGame) return;
   const btn = $('#aiCoachBtn');
   btn.disabled = true;
-  btn.textContent = 'Koç Hazırlanıyor...';
+  btn.textContent = 'Koç...';
   try {
     const useExternalAi = state.settings?.ai_provider && state.settings.ai_provider !== 'none';
     const data = await api(`/api/games/${encodeURIComponent(state.selectedGame.id)}/coach`, {
@@ -605,12 +891,13 @@ $('#aiCoachBtn').addEventListener('click', async () => {
     });
     state.selectedGame.aiSummary = data.aiSummary;
     renderCoachBox(data.aiSummary, state.selectedGame);
+    document.querySelector('[data-subtab="coach"]').click();
     showToast(`Koç yorumu hazır (${data.aiSummary.provider}).`);
   } catch (err) {
     showToast(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Koç Yorumu Al';
+    btn.textContent = 'Koç Özeti';
   }
 });
 
@@ -631,7 +918,7 @@ $('#reflectionForm').addEventListener('submit', async (e) => {
     }
     renderGameDetail(state.selectedGame, data.reflection);
     await Promise.all([loadState(), loadGames()]);
-    showToast('Değerlendirme notun kaydedildi!');
+    showToast('Değerlendirme notun kaydedildi.');
   } catch (err) {
     showToast(err.message);
   }
@@ -655,6 +942,10 @@ $('#variantForm').addEventListener('submit', async (e) => {
   } catch (err) {
     showToast(err.message);
   }
+});
+
+$('#settingDepth').addEventListener('input', (e) => {
+  $('#settingDepthValue').textContent = e.target.value;
 });
 
 $('#settingAiProvider').addEventListener('change', toggleProviderFields);
@@ -686,7 +977,20 @@ $('#btnNext').addEventListener('click', () => setPly(state.currentPly + 1));
 $('#btnEnd').addEventListener('click', () => setPly((state.selectedGame?.moves || []).length));
 $('#btnFlip').addEventListener('click', () => {
   state.flipped = !state.flipped;
-  setPly(state.currentPly);
+  if (state.selectedGame) {
+    const g = state.selectedGame;
+    const whiteLabel = `${g.white_username || 'Beyaz'} (${g.white_rating || '?'})`;
+    const blackLabel = `${g.black_username || 'Siyah'} (${g.black_rating || '?'})`;
+    $('#topPlayerTag').textContent = state.flipped ? whiteLabel : blackLabel;
+    $('#bottomPlayerTag').textContent = state.flipped ? blackLabel : whiteLabel;
+  }
+  setPly(state.currentPly, { silent: true });
+});
+
+$('#btnSound').addEventListener('click', () => {
+  soundPlayer.enabled = !soundPlayer.enabled;
+  $('#btnSound').classList.toggle('active', soundPlayer.enabled);
+  showToast(soundPlayer.enabled ? 'Taş sesleri açıldı.' : 'Taş sesleri kapatıldı.');
 });
 
 document.addEventListener('keydown', (e) => {
@@ -696,5 +1000,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') setPly(state.currentPly + 1);
 });
 
-// Init
-Promise.all([loadState(), loadGames()]).catch((err) => showToast(err.message));
+// Boot: load state, games, render empty board immediately, and auto-analyze up to last 10 games if needed
+renderBoard(START_FEN, null);
+Promise.all([loadState(), loadGames({ autoSelectFirst: true })])
+  .then(() => autoAnalyzeRecentGames(10))
+  .catch((err) => showToast(err.message));

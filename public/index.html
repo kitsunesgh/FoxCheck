@@ -3,74 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FoxCheck — Kişisel Satranç Takip & Analiz</title>
+  <title>FoxCheck — Satranç Analiz & Takip</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">🦊</div>
+      <!-- Pixel Art Fox Logo -->
+      <svg class="pixel-fox" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="2" y="1" width="2" height="3" fill="#e66c2c"/>
+        <rect x="12" y="1" width="2" height="3" fill="#e66c2c"/>
+        <rect x="3" y="2" width="1" height="2" fill="#f7a065"/>
+        <rect x="12" y="2" width="1" height="2" fill="#f7a065"/>
+        <rect x="2" y="4" width="12" height="5" fill="#e66c2c"/>
+        <rect x="1" y="5" width="1" height="4" fill="#c9541a"/>
+        <rect x="14" y="5" width="1" height="4" fill="#c9541a"/>
+        <rect x="3" y="9" width="10" height="3" fill="#e66c2c"/>
+        <rect x="4" y="10" width="8" height="3" fill="#f2ece1"/>
+        <rect x="5" y="12" width="6" height="2" fill="#f2ece1"/>
+        <rect x="4" y="6" width="2" height="2" fill="#181614"/>
+        <rect x="10" y="6" width="2" height="2" fill="#181614"/>
+        <rect x="4" y="6" width="1" height="1" fill="#ffffff"/>
+        <rect x="10" y="6" width="1" height="1" fill="#ffffff"/>
+        <rect x="7" y="11" width="2" height="2" fill="#181614"/>
+      </svg>
       <div>
         <h1>FoxCheck</h1>
-        <span class="subtitle">Chess.com Takip · Stockfish Analiz · Elo Tahmini</span>
+        <span class="subtitle">Satranç Analiz · Elo Tahmini · Uzun Vadeli Takip</span>
+      </div>
+    </div>
+
+    <div class="header-metrics" id="headerMetrics">
+      <div class="metric-pill">
+        <span class="metric-label">Chess.com</span>
+        <strong id="kpiChessComElo">—</strong>
+      </div>
+      <div class="metric-pill accent">
+        <span class="metric-label">Tahmini Elo</span>
+        <strong id="kpiEstimatedElo">—</strong>
+      </div>
+      <div class="metric-pill">
+        <span class="metric-label">Doğruluk</span>
+        <strong id="kpiAccuracy">—</strong>
       </div>
     </div>
 
     <form id="syncForm" class="sync-bar">
-      <input id="usernameInput" type="text" placeholder="Chess.com kullanıcı adı (ör. hikaru)" autocomplete="off" />
+      <input id="usernameInput" type="text" placeholder="Chess.com kullanıcı adı" autocomplete="off" />
       <select id="monthsSelect" title="Taranacak ay sayısı">
-        <option value="1">Son 1 Ay</option>
-        <option value="2" selected>Son 2 Ay</option>
-        <option value="4">Son 4 Ay</option>
+        <option value="1">1 Ay</option>
+        <option value="2" selected>2 Ay</option>
+        <option value="4">4 Ay</option>
       </select>
-      <button type="submit" id="syncBtn" class="btn btn-primary">Hesabı Bağla / Çek</button>
+      <button type="submit" id="syncBtn" class="btn btn-primary">Maçları Çek</button>
     </form>
   </header>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="games">Maçlar & Analiz</button>
-    <button class="tab" data-tab="openings">Açılışlar & Varyantlar</button>
-    <button class="tab" data-tab="tracking">Tracking & Loglar</button>
-    <button class="tab" data-tab="settings">Ayarlar</button>
+    <div class="tabs-left">
+      <button class="tab active" data-tab="games">Tahta & Analiz</button>
+      <button class="tab" data-tab="openings">Açılış & Varyant</button>
+      <button class="tab" data-tab="tracking">İstatistik & Log</button>
+      <button class="tab" data-tab="settings">Ayarlar</button>
+    </div>
+    <div id="autoAnalyzeStatus" class="auto-status hidden">
+      <span class="pulse-dot"></span>
+      <span id="autoAnalyzeText">Elo tahmini hazırlanıyor...</span>
+    </div>
   </nav>
 
   <div id="toast" class="toast hidden"></div>
 
   <main class="container">
-    <!-- KPI Strip -->
-    <section class="kpi-strip" id="kpiStrip">
-      <div class="kpi-card">
-        <span class="kpi-label">Chess.com Puanı</span>
-        <strong class="kpi-val" id="kpiChessComElo">—</strong>
-      </div>
-      <div class="kpi-card accent">
-        <span class="kpi-label">Tahmini Performans Elo</span>
-        <strong class="kpi-val" id="kpiEstimatedElo">—</strong>
-        <small class="kpi-sub" id="kpiPhaseBreakdown">Açılış / Orta / Son</small>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Ortalama Doğruluk</span>
-        <strong class="kpi-val" id="kpiAccuracy">—</strong>
-        <small class="kpi-sub" id="kpiAcpl">ACPL: —</small>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Kayıtlı Maç / Not</span>
-        <strong class="kpi-val" id="kpiCounts">0 / 0</strong>
-        <small class="kpi-sub" id="kpiWinRate">Kazanma: —</small>
-      </div>
-    </section>
-
-    <!-- TAB 1: GAMES & ANALYZER -->
+    <!-- TAB 1: BOARD-FIRST WORKSPACE -->
     <section id="tab-games" class="tab-panel active">
-      <div class="workspace-grid">
-        <aside class="panel games-list-panel">
+      <div class="workspace-layout">
+        <!-- Left: Compact Games List -->
+        <aside class="panel games-sidebar">
           <div class="panel-head">
             <h2>Son Maçlar</h2>
             <select id="gameFilter">
               <option value="all">Tümü</option>
-              <option value="analyzed">Analiz Edilenler</option>
-              <option value="unanalyzed">Analiz Bekleyenler</option>
-              <option value="unreflected">Not Yazılmamış</option>
+              <option value="analyzed">Analizli</option>
+              <option value="unanalyzed">Bekleyen</option>
+              <option value="unreflected">Not Eksik</option>
             </select>
           </div>
           <div id="gamesList" class="games-list">
@@ -78,94 +94,140 @@
           </div>
         </aside>
 
-        <section class="panel game-detail-panel" id="gameDetailPanel">
-          <div class="empty-state large" id="noGameSelected">
-            Soldan bir maç seçerek Stockfish hamle analizini (`!!`, `★`, `?!`, `?`, `??`), eval grafiğini, performans Elo'nu ve maç sonu değerlendirme notunu açabilirsin.
+        <!-- Center: Dominant Chessboard -->
+        <section class="board-stage">
+          <div class="board-shell">
+            <div class="eval-bar-wrap" title="Motor değerlendirmesi">
+              <div class="eval-bar" id="evalBar"><div class="eval-fill" id="evalFill"></div></div>
+              <span class="eval-score" id="evalScore">0.0</span>
+            </div>
+
+            <div class="board-area">
+              <div class="board-top-strip">
+                <div class="player-tag" id="topPlayerTag">Siyah</div>
+                <div class="board-hint">Sağ tık sürükle: Ok çiz · Sağ tık: Kare işaretle</div>
+              </div>
+
+              <div class="board-canvas-wrap" id="boardCanvasWrap">
+                <div id="chessBoard" class="chess-board"></div>
+                <svg id="arrowOverlay" class="arrow-overlay" viewBox="0 0 800 800" preserveAspectRatio="none">
+                  <defs>
+                    <marker id="arrowHeadAmber" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+                      <polygon points="0 0, 4 2, 0 4" fill="rgba(235, 149, 50, 0.88)" />
+                    </marker>
+                    <marker id="arrowHeadGreen" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+                      <polygon points="0 0, 4 2, 0 4" fill="rgba(96, 178, 92, 0.88)" />
+                    </marker>
+                    <marker id="arrowHeadRed" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+                      <polygon points="0 0, 4 2, 0 4" fill="rgba(224, 82, 82, 0.88)" />
+                    </marker>
+                  </defs>
+                </svg>
+              </div>
+
+              <div class="board-bottom-strip">
+                <div class="player-tag" id="bottomPlayerTag">Beyaz</div>
+                <div class="board-controls">
+                  <button id="btnStart" class="icon-btn" title="İlk Hamle">
+                    <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                  </button>
+                  <button id="btnPrev" class="icon-btn" title="Önceki Hamle">
+                    <svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+                  </button>
+                  <span id="moveCounter" class="move-counter">0 / 0</span>
+                  <button id="btnNext" class="icon-btn" title="Sonraki Hamle">
+                    <svg viewBox="0 0 24 24"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                  </button>
+                  <button id="btnEnd" class="icon-btn" title="Son Hamle">
+                    <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                  </button>
+                  <button id="btnFlip" class="icon-btn" title="Tahtayı Çevir">
+                    <svg viewBox="0 0 24 24"><path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z"/></svg>
+                  </button>
+                  <button id="btnSound" class="icon-btn active" title="Taş Sesleri Açık/Kapalı">
+                    <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Calm Analysis & Notes Column -->
+        <aside class="panel analysis-sidebar">
+          <div id="noGameSelected" class="empty-state large">
+            Soldan bir maç seç. Senkronizasyon sonrası son 10 maçın Elo tahmini için otomatik analiz edilir.
           </div>
 
           <div id="gameDetailContent" class="hidden">
-            <div class="detail-header">
+            <div class="detail-top">
               <div>
                 <h2 id="detailTitle">—</h2>
                 <p class="muted" id="detailMeta">—</p>
               </div>
               <div class="detail-actions">
-                <button id="analyzeBtn" class="btn btn-primary">Stockfish ile Analiz Et</button>
-                <button id="aiCoachBtn" class="btn btn-secondary">Koç Yorumu Al</button>
+                <button id="analyzeBtn" class="btn btn-primary btn-sm">Analiz Et</button>
+                <button id="aiCoachBtn" class="btn btn-secondary btn-sm">Koç Özeti</button>
               </div>
             </div>
 
-            <div class="board-and-moves">
-              <div class="board-column">
-                <div class="eval-bar-wrap">
-                  <div class="eval-bar" id="evalBar"><div class="eval-fill" id="evalFill"></div></div>
-                  <span class="eval-score" id="evalScore">0.0</span>
-                </div>
-                <div class="board-wrap">
-                  <div id="chessBoard" class="chess-board"></div>
-                  <div class="board-controls">
-                    <button id="btnStart" class="btn btn-sm" title="Başlangıç">⏮</button>
-                    <button id="btnPrev" class="btn btn-sm" title="Önceki Hamle">◀</button>
-                    <span id="moveCounter" class="move-counter">0 / 0</span>
-                    <button id="btnNext" class="btn btn-sm" title="Sonraki Hamle">▶</button>
-                    <button id="btnEnd" class="btn btn-sm" title="Son">⏭</button>
-                    <button id="btnFlip" class="btn btn-sm" title="Tahtayı Çevir">⇅</button>
-                  </div>
-                </div>
-              </div>
+            <div class="subtabs">
+              <button class="subtab active" data-subtab="moves">Hamleler</button>
+              <button class="subtab" data-subtab="coach">Koç & Elo</button>
+              <button class="subtab" data-subtab="reflection">Maç Notu</button>
+            </div>
 
-              <div class="moves-column">
-                <div class="classification-badges" id="moveBadges"></div>
-                <div class="eval-chart-box">
-                  <svg id="evalGraph" viewBox="0 0 400 70" preserveAspectRatio="none"></svg>
-                </div>
-                <div id="movesTable" class="moves-table"></div>
-                <div id="selectedMoveInfo" class="selected-move-info muted">Bir hamle seçtiğinde motor değerlendirmesi burada görünür.</div>
+            <!-- Subtab: Moves -->
+            <div id="subtab-moves" class="subtab-panel active">
+              <div class="eval-chart-box">
+                <svg id="evalGraph" viewBox="0 0 400 68" preserveAspectRatio="none"></svg>
+              </div>
+              <div class="classification-badges" id="moveBadges"></div>
+              <div id="movesTable" class="moves-table"></div>
+              <div id="selectedMoveInfo" class="selected-move-info muted">Hamle seçtiğinde motor değerlendirmesi burada görünür.</div>
+            </div>
+
+            <!-- Subtab: Coach & Phase Elo -->
+            <div id="subtab-coach" class="subtab-panel">
+              <div class="coach-head">
+                <span class="muted">Koç Özeti</span>
+                <span class="badge" id="coachProviderBadge">—</span>
+              </div>
+              <div id="coachOutput" class="coach-output">
+                <p class="muted">Maç analiz edildikten sonra aşama bazlı Elo ve kritik hamle özeti burada yer alır.</p>
               </div>
             </div>
 
-            <!-- Coaching & Reflection Grid -->
-            <div class="bottom-cards">
-              <div class="subcard">
-                <div class="subcard-head">
-                  <h3>Maç Koçu & Performans Elo</h3>
-                  <span class="badge" id="coachProviderBadge">—</span>
-                </div>
-                <div id="coachOutput" class="coach-output">
-                  <p class="muted">Maç analiz edildikten sonra burada aşama bazlı Elo ve kritik hamle özeti yer alır.</p>
-                </div>
+            <!-- Subtab: Reflection -->
+            <div id="subtab-reflection" class="subtab-panel">
+              <div class="coach-head">
+                <span class="muted">Maç Sonu Değerlendirme</span>
+                <span class="badge" id="reflectionStatusBadge">Bekliyor</span>
               </div>
-
-              <div class="subcard">
-                <div class="subcard-head">
-                  <h3>Maç Sonu Yansıtma Notu</h3>
-                  <span class="badge" id="reflectionStatusBadge">Bekliyor</span>
+              <form id="reflectionForm" class="reflection-form">
+                <label>
+                  Sence neyi yanlış yaptın?
+                  <textarea id="perceivedMistake" rows="3" placeholder="Örn: Rok atmadan merkezi açtım..."></textarea>
+                </label>
+                <label>
+                  Eksik bir şeyler görüyor musun?
+                  <textarea id="missedThings" rows="3" placeholder="Örn: Rakibin taktik çatalını kaçırdım..."></textarea>
+                </label>
+                <div class="reflection-row">
+                  <select id="moodTag">
+                    <option value="">Ruh hali etiketi...</option>
+                    <option value="focused">Odaklı</option>
+                    <option value="confident">Özgüvenli</option>
+                    <option value="experimental">Deneysel</option>
+                    <option value="tired">Yorgun</option>
+                    <option value="tilted">Tilt / Aceleci</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
                 </div>
-                <form id="reflectionForm" class="reflection-form">
-                  <label>
-                    Sence neyi yanlış yaptın?
-                    <textarea id="perceivedMistake" rows="2" placeholder="Örn: 14. hamlede merkezi erken açtım, rok atmadan saldırdım..."></textarea>
-                  </label>
-                  <label>
-                    Eksik bir şeyler görüyor musun?
-                    <textarea id="missedThings" rows="2" placeholder="Örn: Rakibin at çatalını veya oyun sonu piyon zayıflığını kaçırdım..."></textarea>
-                  </label>
-                  <div class="reflection-row">
-                    <select id="moodTag">
-                      <option value="">Ruh hali etiketi seç...</option>
-                      <option value="focused">Odaklı</option>
-                      <option value="confident">Özgüvenli</option>
-                      <option value="experimental">Deneysel</option>
-                      <option value="tired">Yorgun</option>
-                      <option value="tilted">Tilt / Aceleci</option>
-                    </select>
-                    <button type="submit" class="btn btn-primary btn-sm">Notu Kaydet & Karşılaştır</button>
-                  </div>
-                </form>
-              </div>
+              </form>
             </div>
           </div>
-        </section>
+        </aside>
       </div>
     </section>
 
@@ -186,7 +248,7 @@
           </div>
           <form id="variantForm" class="variant-form">
             <div class="form-row">
-              <input id="varOpeningName" type="text" placeholder="Açılış / Varyant Adı (ör. Caro-Kann Klasik)" required />
+              <input id="varOpeningName" type="text" placeholder="Açılış / Varyant Adı" required />
               <select id="varColor">
                 <option value="white">Beyaz</option>
                 <option value="black">Siyah</option>
@@ -224,12 +286,25 @@
 
     <!-- TAB 3: TRACKING & LONG-TERM LOGS -->
     <section id="tab-tracking" class="tab-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <span class="kpi-label">Kayıtlı Maç / Not</span>
+          <strong class="kpi-val" id="kpiCounts">0 / 0</strong>
+          <small class="kpi-sub" id="kpiWinRate">Kazanma: —</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Aşama Elo Dağılımı</span>
+          <strong class="kpi-val" id="kpiPhaseBreakdown">—</strong>
+          <small class="kpi-sub" id="kpiAcpl">ACPL: —</small>
+        </div>
+      </div>
+
       <div class="panel">
         <div class="panel-head">
-          <h2>Elo Gelişimi (Chess.com Puanı vs Performans Elo)</h2>
+          <h2>Elo Gelişimi (Chess.com Puanı vs Tahmini Elo)</h2>
           <div class="export-actions">
-            <a href="/api/export/csv" class="btn btn-secondary btn-sm">CSV Log İndir</a>
-            <a href="/api/export/json" class="btn btn-secondary btn-sm">JSON Log İndir</a>
+            <a href="/api/export/csv" class="btn btn-secondary btn-sm">CSV İndir</a>
+            <a href="/api/export/json" class="btn btn-secondary btn-sm">JSON İndir</a>
           </div>
         </div>
         <div class="chart-container">
@@ -248,10 +323,10 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h2>Ruh Hali / Odak Korelasyonu & Aktivite Logu</h2>
+            <h2>Ruh Hali Korelasyonu & Loglar</h2>
           </div>
           <div id="moodStatsBox" class="mood-stats"></div>
-          <h3 class="subhead">Son Sistem & Aktivite Logları</h3>
+          <h3 class="subhead">Son Aktivite Logları</h3>
           <div id="activityLogList" class="activity-log"></div>
         </div>
       </div>
@@ -260,16 +335,19 @@
     <!-- TAB 4: SETTINGS -->
     <section id="tab-settings" class="tab-panel">
       <div class="panel settings-panel">
-        <h2>Analiz & Yapay Zekâ Koç Ayarları</h2>
+        <h2>Analiz & Yapay Zekâ Ayarları</h2>
         <p class="muted">
           Varsayılan olarak FoxCheck tamamen ücretsiz ve yerel çalışır (Chess.com Public API + yerel Stockfish WASM + kural tabanlı koç).
-          İstersen sadece kritik anları özetlemek için ultra düşük token harcayan DeepSeek API veya ücretsiz yerel Ollama bağlayabilirsin.
+          İstersen kritik anları özetlemek için ultra düşük token harcayan DeepSeek API veya yerel Ollama bağlayabilirsin.
         </p>
 
         <form id="settingsForm" class="settings-form">
-          <label>
-            Stockfish Analiz Derinliği (6–15)
-            <input id="settingDepth" type="number" min="6" max="15" value="10" />
+          <label class="range-label">
+            <div class="range-head">
+              <span>Stockfish Analiz Derinliği</span>
+              <strong id="settingDepthValue">10</strong>
+            </div>
+            <input id="settingDepth" class="custom-range" type="range" min="6" max="15" step="1" value="10" />
           </label>
 
           <label>
