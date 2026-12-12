@@ -236,8 +236,12 @@ async function loadGames({ autoSelectFirst = false } = {}) {
   state.games = data.games;
   renderGamesList();
 
-  if (autoSelectFirst && !state.selectedGame && state.games.length) {
-    await selectGame(state.games[0].id);
+  if (autoSelectFirst && !state.selectedGame) {
+    if (state.games.length) {
+      await selectGame(state.games[0].id);
+    } else {
+      enterSandboxMode();
+    }
   }
 }
 
@@ -383,6 +387,39 @@ function clearSelection() {
   state.legalTargets = new Map();
 }
 
+function enterSandboxMode() {
+  state.selectedGame = {
+    id: '__sandbox__',
+    isSandbox: true,
+    opponent_username: 'Serbest Çalışma',
+    white_username: 'Beyaz',
+    black_username: 'Siyah',
+    white_rating: null,
+    black_rating: null,
+    player_color: 'white',
+    opening_name: 'Boş Tahta · İki Taraf İçin Çalışma',
+    eco: '',
+    time_class: 'serbest',
+    result: 'draw',
+    moves: [],
+    analyzed: false
+  };
+  state.flipped = false;
+  state.currentPly = 0;
+  state.branches = [];
+  state.activeBranchId = null;
+  clearSelection();
+  clearDrawings();
+
+  $('#noGameSelected').classList.add('hidden');
+  $('#gameDetailContent').classList.remove('hidden');
+  $('#sandboxBtn').classList.add('active');
+
+  renderGamesList();
+  renderGameDetail(state.selectedGame, null);
+  document.querySelector('[data-subtab="moves"]')?.click();
+}
+
 async function selectGame(gameId) {
   const data = await api(`/api/games/${encodeURIComponent(gameId)}`);
   state.selectedGame = hydrateMovesFromPgn(data.game);
@@ -395,20 +432,33 @@ async function selectGame(gameId) {
 
   $('#noGameSelected').classList.add('hidden');
   $('#gameDetailContent').classList.remove('hidden');
+  $('#sandboxBtn').classList.remove('active');
 
   renderGamesList();
   renderGameDetail(state.selectedGame, data.reflection);
 }
 
 function renderGameDetail(game, reflection) {
-  const resText = game.result === 'win' ? 'Galibiyet' : game.result === 'draw' ? 'Berabere' : 'Mağlubiyet';
-  $('#detailTitle').textContent = `${game.opponent_username} (${game.opponent_rating || '?'}) · ${resText}`;
-  $('#detailMeta').textContent = `${game.opening_name} (${game.eco || 'ECO?'}) · ${game.time_class}`;
+  const isSandbox = Boolean(game.isSandbox);
+  $('#sandboxResetBtn').classList.toggle('hidden', !isSandbox);
+  $('#analyzeBtn').classList.toggle('hidden', isSandbox);
+  $('#aiCoachBtn').classList.toggle('hidden', isSandbox);
 
-  const whiteLabel = `${game.white_username || 'Beyaz'} (${game.white_rating || '?'})`;
-  const blackLabel = `${game.black_username || 'Siyah'} (${game.black_rating || '?'})`;
-  $('#topPlayerTag').textContent = state.flipped ? whiteLabel : blackLabel;
-  $('#bottomPlayerTag').textContent = state.flipped ? blackLabel : whiteLabel;
+  if (isSandbox) {
+    $('#detailTitle').textContent = 'Serbest Çalışma Tahtası';
+    $('#detailMeta').textContent = 'Taşları iki taraf için oynat; Tilki her hamlede en iyi yanıtı önersin.';
+    $('#topPlayerTag').textContent = state.flipped ? 'Beyaz' : 'Siyah';
+    $('#bottomPlayerTag').textContent = state.flipped ? 'Siyah' : 'Beyaz';
+  } else {
+    const resText = game.result === 'win' ? 'Galibiyet' : game.result === 'draw' ? 'Berabere' : 'Mağlubiyet';
+    $('#detailTitle').textContent = `${game.opponent_username} (${game.opponent_rating || '?'}) · ${resText}`;
+    $('#detailMeta').textContent = `${game.opening_name} (${game.eco || 'ECO?'}) · ${game.time_class}`;
+
+    const whiteLabel = `${game.white_username || 'Beyaz'} (${game.white_rating || '?'})`;
+    const blackLabel = `${game.black_username || 'Siyah'} (${game.black_rating || '?'})`;
+    $('#topPlayerTag').textContent = state.flipped ? whiteLabel : blackLabel;
+    $('#bottomPlayerTag').textContent = state.flipped ? blackLabel : whiteLabel;
+  }
 
   $('#perceivedMistake').value = reflection?.perceived_mistake || '';
   $('#missedThings').value = reflection?.missed_things || '';
@@ -876,16 +926,22 @@ async function tryPlayUserMove(fromSq, toSq, promotion = 'q') {
 
   let targetBranch = activeBranch;
   if (!targetBranch) {
-    const branchNum = state.branches.length + 1;
-    const label = `${moveNumber}${moveObj.color === 'w' ? '.' : '...'}${moveObj.san}`;
-    targetBranch = {
-      id: `branch-${Date.now()}-${branchNum}`,
-      name: label,
-      anchorPly: state.currentPly,
-      moves: [newMove]
-    };
-    state.branches.push(targetBranch);
-    state.activeBranchId = targetBranch.id;
+    if (state.selectedGame?.isSandbox && state.currentPly === mainMoves.length) {
+      // In empty study board, extend main line directly when playing at the tip
+      newMove.isBranchMove = false;
+      mainMoves.push(newMove);
+    } else {
+      const branchNum = state.branches.length + 1;
+      const label = `${moveNumber}${moveObj.color === 'w' ? '.' : '...'}${moveObj.san}`;
+      targetBranch = {
+        id: `branch-${Date.now()}-${branchNum}`,
+        name: label,
+        anchorPly: state.currentPly,
+        moves: [newMove]
+      };
+      state.branches.push(targetBranch);
+      state.activeBranchId = targetBranch.id;
+    }
   } else {
     const branchOffset = state.currentPly - targetBranch.anchorPly;
     if (branchOffset === targetBranch.moves.length) {
@@ -1397,6 +1453,9 @@ $('#settingsForm').addEventListener('submit', async (e) => {
   }
 });
 
+$('#sandboxBtn').addEventListener('click', enterSandboxMode);
+$('#sandboxResetBtn').addEventListener('click', enterSandboxMode);
+
 $('#btnStart').addEventListener('click', () => setPly(0));
 $('#btnPrev').addEventListener('click', () => setPly(state.currentPly - 1));
 $('#btnNext').addEventListener('click', () => setPly(state.currentPly + 1));
@@ -1405,8 +1464,8 @@ $('#btnFlip').addEventListener('click', () => {
   state.flipped = !state.flipped;
   if (state.selectedGame) {
     const g = state.selectedGame;
-    const whiteLabel = `${g.white_username || 'Beyaz'} (${g.white_rating || '?'})`;
-    const blackLabel = `${g.black_username || 'Siyah'} (${g.black_rating || '?'})`;
+    const whiteLabel = g.isSandbox ? 'Beyaz' : `${g.white_username || 'Beyaz'} (${g.white_rating || '?'})`;
+    const blackLabel = g.isSandbox ? 'Siyah' : `${g.black_username || 'Siyah'} (${g.black_rating || '?'})`;
     $('#topPlayerTag').textContent = state.flipped ? whiteLabel : blackLabel;
     $('#bottomPlayerTag').textContent = state.flipped ? blackLabel : whiteLabel;
   }

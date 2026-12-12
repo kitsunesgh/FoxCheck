@@ -80,6 +80,9 @@
       <div class="workspace-layout">
         <!-- Left: Compact Games List -->
         <aside class="panel games-sidebar">
+          <button type="button" id="sandboxBtn" class="btn btn-secondary sandbox-launch-btn">
+            Boş Çalışma Tahtası Aç
+          </button>
           <div class="panel-head">
             <h2>Son Maçlar</h2>
             <select id="gameFilter">
@@ -166,6 +169,7 @@
                 <p class="muted" id="detailMeta">—</p>
               </div>
               <div class="detail-actions">
+                <button id="sandboxResetBtn" class="btn btn-secondary btn-sm hidden">Tahtayı Sıfırla</button>
                 <button id="analyzeBtn" class="btn btn-primary btn-sm">Analiz Et</button>
                 <button id="aiCoachBtn" class="btn btn-secondary btn-sm">Koç Özeti</button>
               </div>

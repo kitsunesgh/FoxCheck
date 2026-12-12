@@ -350,6 +350,23 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+.games-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sandbox-launch-btn {
+  width: 100%;
+  border-color: rgba(230, 126, 54, 0.45);
+  color: var(--accent);
+}
+
+.sandbox-launch-btn.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
 .games-list {
   display: flex;
   flex-direction: column;
