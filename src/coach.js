@@ -10,7 +10,7 @@ function buildCompactGameContext(game, reflection) {
     .slice(0, 4)
     .map((m) => ({
       move: `${m.moveNumber}${m.color === 'white' ? '.' : '...'} ${m.san}`,
-      bestMove: m.bestMove,
+      bestMove: m.bestMoveSan || m.bestMove,
       type: m.classification,
       cpLoss: m.cpLoss,
       phase: m.phase

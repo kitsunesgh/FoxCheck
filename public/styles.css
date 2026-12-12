@@ -746,21 +746,57 @@ input:focus, select:focus, textarea:focus {
   height: 100%;
 }
 
-.classification-badges {
+.fox-advisor {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.class-chip {
-  font-size: 0.74rem;
-  padding: 2px 7px;
-  border-radius: 999px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
   background: var(--bg);
   border: 1px solid var(--border);
-  display: inline-flex;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+
+.fox-avatar {
+  width: 32px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.fox-advisor-body {
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fox-advisor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
-  gap: 4px;
+}
+
+.fox-link-btn {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid rgba(230, 126, 54, 0.4);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fox-link-btn:hover {
+  background: rgba(230, 126, 54, 0.25);
 }
 
 .moves-table {
@@ -768,7 +804,7 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px;
-  height: 300px;
+  height: 340px;
   overflow-y: auto;
   display: grid;
   grid-template-columns: 34px 1fr 1fr;

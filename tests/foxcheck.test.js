@@ -111,6 +111,7 @@ test('analyzeGame runs Stockfish on a real PGN and stores analysis + reflection 
   const analyzed = await analyzeGame(db, 'test-game-1', { depth: 7 });
   assert.equal(analyzed.analyzed, 1);
   assert.equal(analyzed.moves.length, 7);
+  assert.ok(analyzed.moves[0].bestMoveSan && analyzed.moves[0].bestMoveSan.length <= 5);
   assert.ok(analyzed.estimated_elo > 300);
 
   db.prepare(`

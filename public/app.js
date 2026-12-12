@@ -343,26 +343,79 @@ function renderGameDetail(game, reflection) {
   $('#moodTag').value = reflection?.mood_tag || '';
   $('#reflectionStatusBadge').textContent = reflection ? 'Kayıtlı' : 'Bekliyor';
 
-  renderMoveBadges(game.counts);
   renderMovesTable(game.moves || []);
   renderEvalGraph(game.moves || []);
   renderCoachBox(game.aiSummary, game);
   setPly(state.currentPly, { silent: true });
 }
 
-function renderMoveBadges(counts) {
-  const el = $('#moveBadges');
-  if (!counts) {
-    el.innerHTML = '<span class="muted">Hamle etiketleri analiz sonrası görünür.</span>';
+function renderFoxAdvisor(move, game) {
+  const el = $('#foxAdvisorBody');
+  const moves = game?.moves || [];
+
+  if (!moves.length) {
+    el.innerHTML = 'Bu maç henüz analiz edilmedi. <strong>Analiz Et</strong> butonuna basınca pozisyon yorumlarını burada paylaşacağım.';
     return;
   }
-  el.innerHTML = Object.entries(CLS_META)
-    .filter(([key]) => (counts[key] || 0) > 0 || ['brilliant', 'best', 'inaccuracy', 'mistake', 'blunder'].includes(key))
-    .map(([key, meta]) => {
-      const count = counts[key] || 0;
-      return `<span class="class-chip"><span class="${meta.cls}">${meta.icon}</span> ${meta.label}: <strong>${count}</strong></span>`;
-    })
-    .join('');
+
+  if (!move) {
+    const playerMoves = moves.filter((m) => m.isPlayerMove);
+    const worst = [...playerMoves].sort((a, b) => b.cpLoss - a.cpLoss)[0];
+    if (worst && worst.cpLoss >= 70) {
+      el.innerHTML = `
+        <div>Başlangıç pozisyonundasın. Bu maçta en kritik kırılma <strong>${worst.moveNumber}${worst.color === 'white' ? '.' : '...'} ${escapeHtml(worst.san)}</strong> hamlesindeydi (-${worst.cpLoss} cp).</div>
+        <div class="fox-advisor-actions">
+          <button type="button" class="fox-link-btn" id="foxJumpWorstBtn">Kritik Ana Git</button>
+        </div>
+      `;
+      $('#foxJumpWorstBtn')?.addEventListener('click', () => setPly(worst.ply));
+    } else {
+      el.textContent = 'Başlangıç pozisyonundasın. Hamlelere tıklayarak her konum için en iyi alternatifleri görebilirsin.';
+    }
+    return;
+  }
+
+  const sideText = move.color === 'white' ? 'Beyazlar' : 'Siyahlar';
+  const san = escapeHtml(move.san);
+  const bestSan = escapeHtml(move.bestMoveSan || move.bestMove || '');
+  const hasBetter = Boolean(move.bestMove && move.bestMove !== move.lan && bestSan);
+
+  let text = '';
+  if (move.classification === 'brilliant') {
+    text = `<strong>${sideText}</strong> için <code>${san}</code> tam bir dahiyane feda hamlesiydi!`;
+  } else if (move.classification === 'great') {
+    text = `<strong>${sideText}</strong> için <code>${san}</code> bu konumda neredeyse tek doğru yoldu.`;
+  } else if (move.classification === 'best') {
+    text = `<strong>${sideText}</strong> için <code>${san}</code> en iyi hamleydi.`;
+  } else if (move.classification === 'excellent' || move.classification === 'good') {
+    text = `<code>${san}</code> sağlam bir tercih.${hasBetter ? ` <strong>${sideText}</strong> için <code>${bestSan}</code> de güçlü bir alternatifti.` : ''}`;
+  } else if (move.classification === 'inaccuracy') {
+    text = `<code>${san}</code> biraz pasif kaldı.${hasBetter ? ` <strong>${sideText}</strong> için en iyi hamle <code>${bestSan}</code> olabilirdi.` : ''}`;
+  } else if (move.classification === 'mistake') {
+    text = `<code>${san}</code> oynamak bir hataydı (-${move.cpLoss} cp).${hasBetter ? ` <strong>${sideText}</strong> için en iyi hamle <code>${bestSan}</code> olabilirdi.` : ''}`;
+  } else {
+    text = `<code>${san}</code> oynamak büyük bir hataydı (-${move.cpLoss} cp)!${hasBetter ? ` <strong>${sideText}</strong> için en iyi hamle <code>${bestSan}</code> olabilirdi.` : ''}`;
+  }
+
+  el.innerHTML = `
+    <div>${text}</div>
+    ${hasBetter ? `
+      <div class="fox-advisor-actions">
+        <button type="button" class="fox-link-btn" id="foxShowBestBtn">${bestSan} Hamlesini Tahtada Göster</button>
+      </div>
+    ` : ''}
+  `;
+
+  if (hasBetter) {
+    $('#foxShowBestBtn')?.addEventListener('click', () => {
+      const from = move.bestMove.slice(0, 2);
+      const to = move.bestMove.slice(2, 4);
+      setPly(move.ply - 1, { silent: true, keepDrawings: false });
+      state.arrows = [{ from, to, color: 'green' }];
+      renderArrows();
+      el.innerHTML = `<div>Bu konumda <strong>${sideText}</strong> için önerilen hamle: <code>${bestSan}</code> (tahtada yeşil ok ile gösterildi).</div>`;
+    });
+  }
 }
 
 function renderMovesTable(moves) {
@@ -420,11 +473,15 @@ function renderEvalGraph(moves) {
   `;
 }
 
-function setPly(ply, { silent = false } = {}) {
+function setPly(ply, { silent = false, keepDrawings = false } = {}) {
   const moves = state.selectedGame?.moves || [];
   const nextPly = Math.max(0, Math.min(moves.length, ply));
   const changed = nextPly !== state.currentPly;
   state.currentPly = nextPly;
+
+  if (changed && !keepDrawings) {
+    clearDrawings();
+  }
 
   const move = state.currentPly > 0 ? moves[state.currentPly - 1] : null;
   const fen = move ? move.afterFen : (moves[0]?.beforeFen || START_FEN);
@@ -451,18 +508,7 @@ function setPly(ply, { silent = false } = {}) {
     if (isActive) c.scrollIntoView({ block: 'nearest' });
   });
 
-  const infoEl = $('#selectedMoveInfo');
-  if (!move) {
-    infoEl.textContent = 'Başlangıç pozisyonu.';
-  } else {
-    const meta = CLS_META[move.classification] || CLS_META.good;
-    infoEl.innerHTML = `
-      <strong>${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${escapeHtml(move.san)}</strong>
-      · <span class="${meta.cls}">${meta.icon} ${meta.label}</span>
-      · Kayıp: ${move.cpLoss} cp
-      ${move.bestMove ? `· Öneri: <code>${escapeHtml(move.bestMove)}</code>` : ''}
-    `;
-  }
+  renderFoxAdvisor(move, state.selectedGame);
 }
 
 function fenToGrid(fen) {

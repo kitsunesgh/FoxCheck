@@ -254,6 +254,21 @@ function evalPositionWhiteCp(fen, sideToMove, evalResult) {
   return sideToMove === 'w' ? stmCp : -stmCp;
 }
 
+export function uciToSan(fen, uci) {
+  if (!uci || uci.length < 4) return uci || null;
+  try {
+    const temp = new Chess(fen);
+    const res = temp.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci.length > 4 ? uci[4] : undefined
+    });
+    return res ? res.san : uci;
+  } catch {
+    return uci;
+  }
+}
+
 export async function analyzeGame(db, gameId, { depth = 10, force = false } = {}) {
   const game = db.prepare('SELECT * FROM games WHERE id = ?').get(gameId);
   if (!game) {
@@ -399,6 +414,7 @@ export async function analyzeGame(db, gameId, { depth = 10, force = false } = {}
       beforeFen: move.before,
       afterFen: move.after,
       bestMove: evalBefore.bestMove,
+      bestMoveSan: uciToSan(move.before, evalBefore.bestMove),
       whiteCpBefore: evalBefore.whiteCp,
       whiteCpAfter: evalAfter.whiteCp,
       mateAfter: evalAfter.mate,
@@ -463,10 +479,18 @@ export async function analyzeGame(db, gameId, { depth = 10, force = false } = {}
 }
 
 export function formatStoredAnalysis(game) {
+  const moves = game.moves_json
+    ? JSON.parse(game.moves_json).map((m) =>
+        m.bestMoveSan || !m.bestMove || !m.beforeFen
+          ? m
+          : { ...m, bestMoveSan: uciToSan(m.beforeFen, m.bestMove) }
+      )
+    : [];
+
   return {
     ...game,
     counts: game.counts_json ? JSON.parse(game.counts_json) : null,
-    moves: game.moves_json ? JSON.parse(game.moves_json) : [],
+    moves,
     aiSummary: game.ai_summary_json ? JSON.parse(game.ai_summary_json) : null
   };
 }
